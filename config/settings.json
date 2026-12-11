@@ -1,6 +1,7 @@
 {
   "version": "1.0",
   "wake_word": "EON",
+  "wake_word_enabled": true,
   "piper_hi_model_path": "C:\\Users\\divya\\Desktop\\EONdemo10\\models\\piper\\hi_IN-rohan-medium\\hi_IN-rohan-medium.onnx",
   "piper_hi_config_path": "C:\\Users\\divya\\Desktop\\EONdemo10\\models\\piper\\hi_IN-rohan-medium\\hi_IN-rohan-medium.onnx.json",
   "memory_enabled": true,
@@ -39,7 +40,7 @@
   "hologram_glow_intensity": 0.8,
   "hologram_animation_speed": 1.0,
   "hologram_transparency": 0.85,
-  "hologram_fps": 30,
+  "hologram_fps": 15,
 
   "voice_silence_end_seconds": 0.8,
   "voice_listen_max_seconds": 15.0,

@@ -84,7 +84,7 @@ class VoiceServiceConfig:
     # provider on short rolling windows, gated by a cheap energy (VAD)
     # check so it only transcribes when something was actually said.
     wake_word: str = "eon"
-    wake_word_enabled: bool = True
+    wake_word_enabled: bool = False
     wake_word_window_seconds: float = 2.0
     wake_word_check_interval_seconds: float = 0.5
     #: How loud a window has to be before it is worth transcribing.
