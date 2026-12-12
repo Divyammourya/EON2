@@ -10,6 +10,7 @@ from src.bootstrap import ApplicationBuilder
 from src.modules.voice.exceptions import VoiceError
 from src.modules.voice.service import VoiceService
 from src.modules.workspace.workspaces.coding.mode import parse_coding_request
+from src.api.server import EonApiServer
 
 # msvcrt (Windows-only) lets us poll for a keypress without blocking,
 # which is what makes "press Enter to interrupt" possible while EON is
@@ -324,6 +325,59 @@ def _run_console(app) -> None:
 
     if voice_available:
         _speak_morning_briefing(app, voice_session_id)
+
+    # api = None
+    # api_lock = threading.Lock()
+
+    # def ask_from_phone(text: str) -> str:
+    #     with api_lock:
+    #         return " ".join(app.conversation.ask_stream(text))
+
+    # try:
+    #     api = EonApiServer(port=8000)
+    #     api.set_ask_handler(ask_from_phone)
+    #     api.start()
+    #     print("Phone access is on — open http://<your-laptop-ip>:8000")
+    # except Exception as exc:
+    #     print(f"[phone access unavailable: {exc}]")
+    #     api = None
+
+    api = None
+    api_lock = threading.Lock()
+
+    def ask_from_phone(text: str) -> str:
+        with api_lock:
+            return " ".join(app.conversation.ask_stream(text))
+
+    def listen_from_phone(wav_bytes: bytes) -> dict:
+        with api_lock:
+            result = app.voice.transcribe_wav(voice_session_id, wav_bytes)
+            transcript = (result.transcript or "").strip()
+            if not transcript:
+                return {"transcript": "", "error": "I didn't catch that."}
+            return {
+                "transcript": transcript,
+                "reply": " ".join(app.conversation.ask_stream(transcript)),
+            }
+
+    def speak_for_phone(text: str) -> bytes:
+        with api_lock:
+            return app.voice.synthesize_wav(voice_session_id, text)
+
+    try:
+        api = EonApiServer(port=8000)
+        api.set_ask_handler(ask_from_phone)
+        api.set_listen_handler(listen_from_phone)
+        api.set_speak_handler(speak_for_phone)
+        api.start()
+        print("Phone access is on — open http://<your-laptop-ip>:8000")
+    except Exception as exc:
+        print(f"[phone access unavailable: {exc}]")
+        api = None
+
+
+
+
 
     try:
         while True:

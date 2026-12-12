@@ -558,6 +558,60 @@ class VoiceService:
         finally:
             self._end_barge_in(barge_in)
 
+
+
+
+
+
+    
+
+
+
+    def transcribe_wav(
+        self,
+        session_id: UUID,
+        wav_bytes: bytes,
+    ) -> SpeechRecognitionResult:
+        """Transcribes WAV audio that did not come from this machine's mic.
+
+        Used by the phone API: the audio arrives over HTTP, so it goes
+        onto the session exactly as ``listen_once`` would have put it,
+        and the same provider path transcribes it.
+        """
+        session = self._manager.get_session(session_id)
+        session.metadata["audio_bytes"] = wav_bytes
+        return self._manager.transcribe(session_id)
+
+    def synthesize_wav(
+        self,
+        session_id: UUID,
+        text: str,
+        language_code: str | None = None,
+    ) -> bytes:
+        """Synthesizes text to WAV bytes without playing it here.
+
+        ``say`` synthesizes *and* plays on this machine's speaker; the
+        phone wants only the audio, so it can play it itself.
+        """
+        request = SpeechSynthesisRequest(
+            session_id=session_id,
+            text=text,
+            voice_id=self._config.voice_id,
+            language_code=(
+                language_code
+                if language_code is not None
+                else self._config.language_code
+            ),
+            speaking_rate=self._config.speaking_rate,
+        )
+
+        self._manager.speak(session_id, request)
+
+        session = self._manager.get_session(session_id)
+
+        return session.metadata.get("audio_bytes") or b""
+
+
     # def _record_wav(self, seconds: float) -> bytes:
     #     """
     #     Capture ``seconds`` of audio from the microphone as WAV bytes.
