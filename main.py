@@ -12,11 +12,6 @@ from src.modules.voice.service import VoiceService
 from src.modules.workspace.workspaces.coding.mode import parse_coding_request
 from src.api.server import EonApiServer
 
-# msvcrt (Windows-only) lets us poll for a keypress without blocking,
-# which is what makes "press Enter to interrupt" possible while EON is
-# speaking. On non-Windows platforms this simply isn't available, so
-# the keypress trigger is skipped there; barge-in via a repeated wake
-# word still works everywhere.
 try:
     import msvcrt
 except ImportError:
@@ -337,7 +332,7 @@ def _run_console(app) -> None:
     #     api = EonApiServer(port=8000)
     #     api.set_ask_handler(ask_from_phone)
     #     api.start()
-    #     print("Phone access is on — open http://<your-laptop-ip>:8000")
+    #     print("Phone access is on — open https://<your-laptop-ip>:8000")
     # except Exception as exc:
     #     print(f"[phone access unavailable: {exc}]")
     #     api = None
