@@ -370,7 +370,7 @@ def _run_console(app) -> None:
         api.set_listen_handler(listen_from_phone)
         api.set_speak_handler(speak_for_phone)
         api.start()
-        print("Phone access is on — open http://<your-laptop-ip>:8000")
+        print("Phone access is on — open https://<your-laptop-ip>:8000")
     except Exception as exc:
         print(f"[phone access unavailable: {exc}]")
         api = None
