@@ -17,6 +17,7 @@ from src.modules.conversation.compaction import (
 from src.modules.conversation.history import ConversationHistory
 
 from src.modules.identity.manager import IdentityManager
+from src.modules.identity.persona import permits_wit
 from src.modules.tools.knowledge.web_search import WebPassage, WebSearchClient
 from src.modules.tools.utility.skills import LocalSkills
 
@@ -55,6 +56,12 @@ class Brain:
         the question doesn't need the web or the lookup failed — either
         way the reply proceeds exactly as it did before.
         """
+        # Banter and "should I" questions want a judgement, not a
+        # lookup. Searching them found unrelated pages, and checking the
+        # reply against those prefixed it with "I'm not fully sure".
+        if permits_wit(user_message):
+            return []
+
         passages = self.knowledge.grounding_for(user_message)
 
         if passages:

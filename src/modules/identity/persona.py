@@ -146,6 +146,23 @@ _TURN_PLAIN = (
 )
 
 
+def permits_wit(message: str) -> bool:
+    """Whether a message is one EON may answer with a dry remark.
+
+    Args:
+        message: The user's latest message.
+
+    Returns:
+        ``True`` for a mistake, risky plan, dramatic question or banter
+        that is neither serious nor long.
+    """
+    return (
+        not _SERIOUS.search(message)
+        and len(message) <= _LONG_MESSAGE
+        and _WIT.search(message) is not None
+    )
+
+
 def persona_prompt(message: str) -> str:
     """Builds the persona section for one turn.
 
@@ -158,7 +175,7 @@ def persona_prompt(message: str) -> str:
     """
     if _SERIOUS.search(message):
         turn = _TURN_SERIOUS
-    elif len(message) <= _LONG_MESSAGE and _WIT.search(message):
+    elif permits_wit(message):
         turn = _TURN_WIT
     else:
         turn = _TURN_PLAIN

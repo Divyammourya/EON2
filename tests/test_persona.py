@@ -2,7 +2,11 @@
 
 import pytest
 
-from src.modules.identity.persona import PERSONA_PROMPT, persona_prompt
+from src.modules.identity.persona import (
+    PERSONA_PROMPT,
+    permits_wit,
+    persona_prompt,
+)
 
 
 def turn_note(message: str) -> str:
@@ -31,6 +35,11 @@ def test_mistakes_risks_and_banter_permit_a_dry_remark(message):
 )
 def test_troubleshooting_is_serious_even_after_a_mistake(message):
     assert "No humour" in turn_note(message)
+
+
+def test_opinion_questions_skip_the_web_but_factual_ones_do_not():
+    assert permits_wit("Should I deploy to production on a Friday evening?")
+    assert not permits_wit("Who is the president of France?")
 
 
 def test_an_ordinary_question_is_answered_plainly():
