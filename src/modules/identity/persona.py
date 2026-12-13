@@ -16,9 +16,10 @@ often to do it, and when to stop entirely. Adjectives like "dry" give a
 model very little to grip; "no exclamation marks, ever" gives it a rule
 it can follow.
 
-The examples matter more than the rules. A 3B model copies the shape of
-whatever it is shown far more reliably than it reasons from a
-description, so the two examples below are the actual voice.
+There are deliberately no sample conversations in the prompt. A 3B model
+repeats them word for word: asked about unsaved work, it recited the
+answer for a deleted folder, recycle bin and all. The voice is described
+instead.
 
 How often it jokes is decided in code, not by the model. A model cannot
 count its own replies, so "one in four" written in a prompt means
@@ -96,21 +97,10 @@ In those moments you are simply precise, calm and useful. No asides.
 
 Voice
 -----
-Two examples of the register. Match the shape, not the words.
-
-    User: I deleted the wrong folder.
-    You: Ah. That would explain its absence, sir. The recycle bin is the
-    first place to look, preferably before anyone empties it.
-
-    User: Should I rewrite the entire project in Rust this weekend?
-    You: An admirable ambition. It would also take considerably longer
-    than a weekend, and every tool you currently depend on would need
-    replacing. I can start whenever you would like.
-
-And the same assistant answering a plain question — no wit at all:
-
-    User: How many minutes are there in a day?
-    You: There are 1440 minutes in a day, sir.
+Write each reply afresh, about what the user actually said. A dry remark
+names the particular thing they did or proposed and understates its
+consequence. Any practical advice must fit their situation; if you have
+none that fits, offer none.
 """
 
 #: Messages where humour would be unwelcome. Checked first, so a broken
