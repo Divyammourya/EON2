@@ -18,6 +18,7 @@ from src.modules.conversation.history import ConversationHistory
 
 from src.modules.identity.manager import IdentityManager
 from src.modules.identity.persona import permits_wit
+from src.modules.identity.quips import Quips
 from src.modules.tools.knowledge.web_search import WebPassage, WebSearchClient
 from src.modules.tools.utility.skills import LocalSkills
 
@@ -41,6 +42,7 @@ class Brain:
         )
         self.decision = DecisionEngine()
         self.verifier = Verifier()
+        self.quips = Quips()
 
         self.identity = identity
         self.knowledge = knowledge if knowledge is not None else WebSearchClient()
@@ -142,7 +144,15 @@ class Brain:
             knowledge=knowledge,
         )
 
-        return self._verified(self.ai.chat(context), knowledge)
+        answer = self._verified(self.ai.chat(context), knowledge)
+
+        return self._with_quip(user_message, answer)
+
+    def _with_quip(self, user_message: str, answer: str) -> str:
+        """Puts a dry remark in front of the answer when one is called for."""
+        quip = self.quips.line_for(user_message)
+
+        return f"{quip} {answer}" if quip else answer
 
     def _verified(
         self,
@@ -223,4 +233,7 @@ class Brain:
 
         answer = "".join(self.ai.chat_stream(context))
 
-        yield self._verified(answer, knowledge)
+        yield self._with_quip(
+            user_message,
+            self._verified(answer, knowledge),
+        )

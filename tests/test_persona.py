@@ -22,7 +22,7 @@ def turn_note(message: str) -> str:
     ],
 )
 def test_mistakes_risks_and_banter_permit_a_dry_remark(message):
-    assert "one dry" in turn_note(message)
+    assert "dry remark is added" in turn_note(message)
 
 
 @pytest.mark.parametrize(
