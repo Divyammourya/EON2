@@ -12,6 +12,16 @@ from src.modules.conversation.history import ConversationHistory
 from src.modules.identity.manager import IdentityManager
 from src.modules.tools.knowledge.web_search import WebPassage, format_grounding
 
+from src.modules.identity.capability import (
+    CapabilityRegistry,
+    build_capabilities,
+    load_settings,
+)
+
+from src.modules.identity.persona import PERSONA_PROMPT
+
+
+
 
 def current_datetime_note(now: datetime) -> str:
     """Builds the system-prompt section that tells EON today's date.
@@ -49,9 +59,15 @@ class ContextBuilder:
     def __init__(
         self,
         identity: IdentityManager,
+        capabilities: CapabilityRegistry | None = None,
     ) -> None:
 
         self.identity = identity
+        self.capabilities = (
+            capabilities
+            if capabilities is not None
+            else build_capabilities(load_settings())
+        )
 
     def build(
         self,
@@ -61,7 +77,9 @@ class ContextBuilder:
     ) -> list[dict]:
 
         system_prompt = self.identity.system_prompt()
+        system_prompt += "\n\n" + self.capabilities.describe()
         system_prompt += current_datetime_note(datetime.now())
+        # system_prompt += PERSONA_PROMPT
 
         if knowledge:
             system_prompt += format_grounding(knowledge)
@@ -79,6 +97,10 @@ class ContextBuilder:
 
             for memory in memories:
                 system_prompt += f"- {memory}\n"
+
+        system_prompt += PERSONA_PROMPT
+
+        print(f"[Prompt] {len(system_prompt)} chars")
 
         messages = [
             {
