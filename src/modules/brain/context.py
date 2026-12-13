@@ -18,7 +18,7 @@ from src.modules.identity.capability import (
     load_settings,
 )
 
-from src.modules.identity.persona import PERSONA_PROMPT
+from src.modules.identity.persona import persona_prompt
 
 
 
@@ -79,7 +79,6 @@ class ContextBuilder:
         system_prompt = self.identity.system_prompt()
         system_prompt += "\n\n" + self.capabilities.describe()
         system_prompt += current_datetime_note(datetime.now())
-        # system_prompt += PERSONA_PROMPT
 
         if knowledge:
             system_prompt += format_grounding(knowledge)
@@ -98,7 +97,15 @@ class ContextBuilder:
             for memory in memories:
                 system_prompt += f"- {memory}\n"
 
-        system_prompt += PERSONA_PROMPT
+        latest_message = next(
+            (
+                turn["content"]
+                for turn in reversed(history.to_ollama())
+                if turn["role"] == "user"
+            ),
+            "",
+        )
+        system_prompt += persona_prompt(latest_message)
 
         print(f"[Prompt] {len(system_prompt)} chars")
 

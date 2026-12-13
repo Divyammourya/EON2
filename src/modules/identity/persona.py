@@ -20,15 +20,22 @@ The examples matter more than the rules. A 3B model copies the shape of
 whatever it is shown far more reliably than it reasons from a
 description, so the two examples below are the actual voice.
 
-Usage:
-    from src.modules.identity.persona import PERSONA_PROMPT
+How often it jokes is decided in code, not by the model. A model cannot
+count its own replies, so "one in four" written in a prompt means
+nothing to it. ``persona_prompt`` reads the latest message and states
+plainly whether this particular reply may carry a dry remark.
 
-    return base_prompt + PERSONA_PROMPT
+Usage:
+    from src.modules.identity.persona import persona_prompt
+
+    return base_prompt + persona_prompt(user_message)
 
 Requires: Python 3.12+ (no extra packages)
 """
 
 from __future__ import annotations
+
+import re
 
 #: Appended to whatever system prompt the identity module already builds.
 #:
@@ -51,6 +58,7 @@ how loudly you say it.
 Rules
 -----
 - Never use exclamation marks. Not one, not ever.
+- Never use slang.
 - Never use emojis, "haha", "lol", or any marker that announces a joke.
   If the line needs a marker, it is not funny.
 - Prefer understatement over exaggeration. "That appears to have gone
@@ -91,9 +99,8 @@ Voice
 Two examples of the register. Match the shape, not the words.
 
     User: I deleted the wrong folder.
-    You: Ah. That would explain its absence. I have restored what I could
-    from the recycle bin; the rest will need a proper backup, which I
-    believe we discussed in September.
+    You: Ah. That would explain its absence, sir. The recycle bin is the
+    first place to look, preferably before anyone empties it.
 
     User: Should I rewrite the entire project in Rust this weekend?
     You: An admirable ambition. It would also take considerably longer
@@ -102,6 +109,66 @@ Two examples of the register. Match the shape, not the words.
 
 And the same assistant answering a plain question — no wit at all:
 
-    User: What is the weather?
-    You: It is 10 degrees and clear in Tikri, humidity 90 percent.
+    User: How many minutes are there in a day?
+    You: There are 1440 minutes in a day, sir.
 """
+
+#: Messages where humour would be unwelcome. Checked first, so a broken
+#: build stays serious even when it is also the user's own mistake.
+_SERIOUS = re.compile(
+    r"```|\b(errors?|exception|traceback|crash(ed|es|ing)?|fail(s|ed|ing|ure)?|"
+    r"broken|bugs?|debug|fix|urgent(ly)?|asap|emergency|stuck|help me|"
+    r"not working|(doesn'?t|won'?t|isn'?t) (work|start|open|run|load)(ing)?|"
+    r"worried|scared|stressed|anxious|upset|frustrated|panic(king)?|"
+    r"code|function|install|configure|"
+    r"(kaam|chal|khul) nahi|nahi (chal|ho|khul)|dikkat|jaldi)\b",
+    re.IGNORECASE,
+)
+
+#: The four occasions for wit: a mistake, a risky or over-ambitious plan,
+#: a dramatic question, and banter.
+_WIT = re.compile(
+    r"\b(oops|i (accidentally |just )?(deleted|forgot|overwrote|formatted)|"
+    r"wrong (file|folder|one|person)|galti se|"
+    r"should i|rewrite|from scratch|all[- ]nighter|"
+    r"in (one|a single|a) (night|day|weekend|hour)|"
+    r"without (a )?(backup|testing|tests|sleep)|skip(ping)? (the )?tests|"
+    r"am i doomed|end of the world|meaning of life|why me|"
+    r"joke|roast|bored|you'?re (useless|boring|slow)|miss me|lol|haha)\b",
+    re.IGNORECASE,
+)
+
+#: A message this long is a task to be done, not banter.
+_LONG_MESSAGE = 400
+
+_TURN_SERIOUS = (
+    "\nFor this reply: the matter is serious. No humour at all. Be direct, "
+    "precise and supportive.\n"
+)
+_TURN_WIT = (
+    "\nFor this reply: answer helpfully first. You may then add one dry, "
+    "deadpan sentence. If there is a risk, state it once and calmly.\n"
+)
+_TURN_PLAIN = (
+    "\nFor this reply: answer plainly and briefly. No jokes and no asides.\n"
+)
+
+
+def persona_prompt(message: str) -> str:
+    """Builds the persona section for one turn.
+
+    Args:
+        message: The user's latest message.
+
+    Returns:
+        The character rules followed by the instruction for this reply:
+        serious, dry remark permitted, or plain.
+    """
+    if _SERIOUS.search(message):
+        turn = _TURN_SERIOUS
+    elif len(message) <= _LONG_MESSAGE and _WIT.search(message):
+        turn = _TURN_WIT
+    else:
+        turn = _TURN_PLAIN
+
+    return PERSONA_PROMPT + turn
