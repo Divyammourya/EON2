@@ -136,8 +136,10 @@ _TURN_SERIOUS = (
     "precise and supportive.\n"
 )
 _TURN_WIT = (
-    "\nFor this reply: answer helpfully first. You may then add one dry, "
-    "deadpan sentence. If there is a risk, state it once and calmly.\n"
+    "\nFor this reply: address the user as sir. Open with one dry, deadpan "
+    "sentence that names exactly what they did or proposed and understates "
+    "how bad it is. Then give one practical point that fits their case. Do "
+    "not end by asking whether they need assistance.\n"
 )
 _TURN_PLAIN = (
     "\nFor this reply: answer plainly and briefly. No jokes and no asides.\n"
