@@ -101,6 +101,22 @@ _CONVERSATIONAL = frozenset(
     }
 )
 
+#: The user owning up to something they did. Read as a request, "I deleted
+#: the wrong folder" was routed to ``organize_files``.
+_CONFESSION = re.compile(
+    r"^\W*(?:(?:oops|ah|oh|damn)\W+)?i(?:'ve| have)?(?: just| accidentally| also)?"
+    r" (?:deleted|forgot|overwrote|formatted|lost|broke)\b",
+    re.IGNORECASE,
+)
+
+#: Signs that a confession also asks for something to be done.
+_ASKS = re.compile(
+    r"\?|\b(?:can|could|would|will) you\b|\b(?:please|help|open|restore|recover|"
+    r"undo|find|send|remind|add|set|play|mute|copy|read|show|check|tidy|"
+    r"organi[sz]e|take|type|turn|put)\b",
+    re.IGNORECASE,
+)
+
 _SYSTEM = (
     "You decide which tool should handle a request. "
     "Reply with exactly one tool name from the list, and nothing else. "
@@ -237,6 +253,10 @@ class ToolRouter:
         stripped = text.strip()
 
         if not stripped:
+            return False
+
+        # Telling EON about a mistake is not asking it to act on it.
+        if _CONFESSION.search(stripped) and not _ASKS.search(stripped):
             return False
 
         return stripped.rstrip("!.?,").lower() not in _CONVERSATIONAL
