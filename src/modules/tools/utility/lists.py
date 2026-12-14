@@ -91,6 +91,9 @@ def _list_name(text: str) -> str | None:
     if match:
         name = re.sub(r"\s+", " ", match.group(1).strip().lower())
         name = name.replace("to-do", DEFAULT_TODO).replace("to do", DEFAULT_TODO)
+        # In "my list" the pattern can capture "my" itself as the name.
+        if name in ("my", "the", "a"):
+            return DEFAULT_TODO
         if name:
             return name
 
@@ -114,7 +117,13 @@ def parse_command(text: str) -> Command | None:
     Returns None for anything it isn't confident about, so ordinary
     conversation is never mistaken for a list instruction.
     """
-    stripped = text.strip()
+    # "Can you add milk to my list?" is the same instruction, asked politely.
+    stripped = re.sub(
+        r"^(?:(?:hey\s+)?eon[,\s]+)?(?:can|could|will|would) you\s+",
+        "",
+        text.strip(),
+        flags=re.I,
+    ).rstrip("?")
 
     if not stripped:
         return None

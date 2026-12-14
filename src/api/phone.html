@@ -363,8 +363,25 @@ $("orb").onclick = () => {
   else if (state === "speaking") { stopSpeaking(); listen(); }
 };
 
+// --- reminders ---------------------------------------------------------
+// The page asks while it is open. Ones that fell due meanwhile arrive on
+// the next visit.
+async function checkReminders() {
+  if (!$("login").hidden || document.visibilityState !== "visible") return;
+  try {
+    const data = await (await post("/reminders", {})).json();
+    if (!data.due || !data.due.length) return;
+    const text = data.due.map((m) => "Reminder: " + m + ".").join(" ");
+    data.due.forEach((m) => add("eon", "Reminder: " + m));
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (state === "off") speak(text);
+    else $("caption").textContent = text;
+  } catch (e) {}
+}
+setInterval(checkReminders, 15000);
+
 // Last, so everything it may touch already exists.
-post("/login", {}).catch(() => {});
+post("/login", {}).then(checkReminders).catch(() => {});
 </script>
 </body>
 </html>

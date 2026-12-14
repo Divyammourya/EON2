@@ -22,6 +22,7 @@ from src.modules.proactive.models import Reminder
 from src.modules.voice.exceptions import VoiceError
 from src.modules.voice.service import VoiceService
 from src.modules.monitor import MonitorManager
+from src.modules.tools.utility.reminders import ReminderStore
 
 logger = get_logger("Proactive")
 
@@ -187,6 +188,10 @@ class ProactiveService:
 
         for reminder in due:
             self._say(session_id, reminder.message)
+
+        # Reminders set by asking, which are saved to disk.
+        for message in ReminderStore().take_due("laptop", now):
+            self._say(session_id, f"A reminder, sir: {message}.")
 
     def _speak_idle_checkin(self, session_id: UUID) -> None:
         threshold = self._config.idle_checkin_minutes

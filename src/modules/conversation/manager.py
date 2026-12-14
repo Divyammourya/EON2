@@ -38,6 +38,7 @@ from src.modules.permissions.manager import PermissionManager
 from src.modules.permissions.models import ConfirmationOutcome, PermissionLevel
 
 from src.modules.memory.service import MemoryService
+from src.modules.tools.utility import lists, reminders
 
 class ConversationManager:
 
@@ -309,6 +310,12 @@ class ConversationManager:
                     # fall through to normal detection instead of
                     # raising over a stale row.
                     pass
+
+        # Lists and reminders are answered by the local skills. Sent to
+        # the keyword rules or the tool router, "remind me to check my
+        # email" would read the inbox instead.
+        if reminders.is_command(text) or lists.parse_command(text):
+            return Action(type=ActionType.CHAT, target="")
 
         intent = self.intent.detect(text)
 

@@ -15,8 +15,9 @@ Requires: Python 3.12+
 
 from __future__ import annotations
 
-from src.modules.tools.utility import calculator, lists, units
+from src.modules.tools.utility import calculator, lists, reminders, units
 from src.modules.tools.utility.lists import ListStore
+from src.modules.tools.utility.reminders import ReminderStore
 
 
 class LocalSkills:
@@ -26,9 +27,11 @@ class LocalSkills:
         self,
         store: ListStore | None = None,
         enabled: bool = True,
+        reminder_store: ReminderStore | None = None,
     ) -> None:
         self._store = store if store is not None else ListStore()
         self._enabled = enabled
+        self._reminders = reminder_store or ReminderStore()
 
     @property
     def enabled(self) -> bool:
@@ -44,6 +47,12 @@ class LocalSkills:
         """
         if not self._enabled or not text.strip():
             return None
+
+        # Before lists: "remind me to add milk to my list" is a reminder.
+        reply = reminders.handle(text, self._reminders)
+
+        if reply is not None:
+            return reply
 
         reply = lists.handle(text, self._store)
 

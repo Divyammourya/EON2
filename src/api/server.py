@@ -14,6 +14,7 @@ Endpoints
 ``GET  /``        The page the phone opens (``phone.html``), with its
                   manifest and icons.
 ``POST /login``   Checks the passcode, nothing else.
+``POST /reminders``  Reminders now due that the phone has not shown.
 ``POST /ask``     ``{"text": "..."}`` -> ``{"reply": "..."}``
 ``POST /listen``  Raw audio (WAV, or headerless 16-bit mono PCM at
                   16 kHz) -> ``{"transcript": "...", "reply": "..."}``
@@ -59,6 +60,8 @@ from collections.abc import Callable
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from src.modules.tools.utility.reminders import ReminderStore
 
 #: What the phone records at. Must match the Voice module's
 #: ``sample_rate_hz``, or Whisper is fed audio at the wrong speed.
@@ -253,6 +256,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         if self.path == "/login":
             self._json(200, {"ok": True})
+        elif self.path == "/reminders":
+            self._json(200, {"due": ReminderStore().take_due("phone")})
         elif self.path == "/ask":
             self._handle_ask()
         elif self.path == "/listen":
