@@ -262,6 +262,29 @@ class DesktopCompanionService:
         """
         self._safe_emit(lambda overlay: overlay.speakingChanged.emit(speaking))
 
+
+    def set_expression(self, expression: str) -> None:
+        """Sets the face's expression: idle, listening, thinking,
+        speaking, happy or concerned."""
+        self._safe_emit(lambda overlay: overlay.expressionChanged.emit(expression))
+
+
+    def set_reminder(self, text: str = "", seconds_left: float = -1.0) -> None:
+        """Shows a countdown for the next pending reminder.
+
+        Args:
+            text: What the reminder is for, shown under the number.
+            seconds_left: Seconds until it fires. A negative value
+                clears the countdown, meaning nothing is pending.
+
+        Safe to call from any thread, like the other live updates.
+        """
+        self._safe_emit(
+            lambda overlay: overlay.reminderChanged.emit(text, seconds_left)
+        )
+
+
+
     def _safe_emit(self, emit_call) -> None:
         overlay = self._overlay
         if overlay is None:

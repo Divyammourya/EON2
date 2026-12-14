@@ -12,6 +12,7 @@ from src.modules.voice.service import VoiceService
 from src.modules.workspace.workspaces.coding.mode import parse_coding_request
 from src.api.server import EonApiServer
 
+
 try:
     import msvcrt
 except ImportError:
@@ -435,6 +436,8 @@ def _run_console(app) -> None:
                     continue
 
                 app.proactive.remind_in(message, minutes)
+                app.hologram.set_reminder(message, minutes * 60.0)
+
                 print(f"[reminder set for {minutes} minute(s) from now]")
                 continue
 

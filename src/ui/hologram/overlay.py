@@ -1,28 +1,34 @@
+
+
+
 """
 Hologram Overlay Widget.
 
 Paints a circular, JARVIS-dial-style holographic HUD: a tick-marked
 outer bezel, a segmented dash ring, a bright inner ring, a
 voice-activity highlight arc, a small cluster of indicator dots, a
-soft central glow, and optional floating light particles. No text is
-drawn anywhere in it, by design. Deliberately original artwork —
+soft central glow, and optional floating light particles. The only
+text drawn is the pending reminder's countdown, in the dial's centre —
+deliberately the one exception, because a countdown nobody can read is
+not a countdown. Everything else is deliberately original artwork —
 geometric shapes and gradients built from scratch, not any
 copyrighted asset — inspired by the general "sci-fi holographic dial"
 aesthetic rather than reproducing any specific one.
 
 Threading note: every method on this class must only ever be called on
-the Qt thread that owns it (see service.py for why). The seven Signals
+the Qt thread that owns it (see service.py for why). The eight Signals
 below are the one exception — Qt automatically marshals a signal
 emitted from another thread onto this widget's thread as a queued,
 thread-safe call to the connected slot, which is what makes
 DesktopCompanionService's live-update methods (including
-``set_speaking``) safe to call from anywhere.
+``set_speaking`` and ``set_reminder``) safe to call from anywhere.
 """
 
 from __future__ import annotations
 
 import math
 import random
+import time
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal, Slot
@@ -31,6 +37,9 @@ from PySide6.QtWidgets import QWidget
 
 from src.ui.hologram.config import HologramConfig, HologramSize
 from src.ui.hologram.theme import HologramPalette, get_palette
+
+from src.ui.hologram.face import FaceExpression, HologramFace
+
 
 
 @dataclass
@@ -60,7 +69,7 @@ _SPEAKING_ENERGY_SCALE = 1.10
 class HologramOverlay(QWidget):
     """
     A frameless, translucent window that paints the hologram dial and
-    nothing else — no buttons, no text. Its hit-testable area is
+    nothing else — no buttons, no chrome. Its hit-testable area is
     masked down to a circle matching the drawn dial (see
     ``_apply_mask``), so:
 
@@ -80,6 +89,9 @@ class HologramOverlay(QWidget):
     speedChanged = Signal(float)
     transparencyChanged = Signal(float)
     speakingChanged = Signal(bool)
+    reminderChanged = Signal(str, float)
+    expressionChanged = Signal(str)
+
 
     # Degrees per frame each ring rotates at animation_speed == 1.0.
     # Different speeds/directions per ring is what sells the "layered
@@ -102,6 +114,12 @@ class HologramOverlay(QWidget):
         self._energy_scale = _IDLE_ENERGY_SCALE
         self._activity = 0.0  # 0.0 (idle) .. 1.0 (fully "speaking")
 
+        self._reminder_text = ""
+        self._reminder_deadline = 0.0  # monotonic time; 0 means "none"
+
+        self._face = HologramFace()
+
+
         self._drag_offset: QPoint | None = None
 
         self._configure_window()
@@ -116,6 +134,10 @@ class HologramOverlay(QWidget):
         self.speedChanged.connect(self._on_speed_changed)
         self.transparencyChanged.connect(self._on_transparency_changed)
         self.speakingChanged.connect(self._on_speaking_changed)
+        self.reminderChanged.connect(self._on_reminder_changed)
+
+        self.expressionChanged.connect(self._on_expression_changed)
+
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -199,6 +221,15 @@ class HologramOverlay(QWidget):
         self._drag_offset = None
         event.accept()
 
+    def enterEvent(self, event) -> None:  # noqa: N802 - Qt override signature
+        self._face.set_hovered(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 - Qt override signature
+        self._face.set_hovered(False)
+        super().leaveEvent(event)
+
+
     # ---- particles --------------------------------------------------
 
     def _seed_particles(self) -> None:
@@ -261,6 +292,25 @@ class HologramOverlay(QWidget):
     @Slot(bool)
     def _on_speaking_changed(self, speaking: bool) -> None:
         self._speaking = speaking
+        self._face.set_expression(
+            FaceExpression.SPEAKING if speaking else FaceExpression.IDLE
+        )
+
+
+    @Slot(str, float)
+    def _on_reminder_changed(self, text: str, seconds_left: float) -> None:
+        if seconds_left < 0:
+            self._reminder_deadline = 0.0
+            self._reminder_text = ""
+            return
+
+        self._reminder_text = text
+        self._reminder_deadline = time.monotonic() + seconds_left
+
+    @Slot(str)
+    def _on_expression_changed(self, expression: str) -> None:
+        self._face.set_expression(expression)
+
 
     # ---- animation ----------------------------------------------------
 
@@ -291,6 +341,13 @@ class HologramOverlay(QWidget):
         self._highlight_angle = (self._highlight_angle - 0.5 * speed * rate_multiplier) % 360.0
         self._wave_phase = (self._wave_phase + 0.012 * speed) % 1.0
 
+        self._face.advance(
+            1.0 / max(1, self._config.fps),
+            self._speaking,
+            self._activity,
+        )
+
+
         if self._config.particles_enabled:
             self._update_particles(speed)
 
@@ -315,28 +372,28 @@ class HologramOverlay(QWidget):
 
         rect = self.rect()
         center = QPointF(rect.center())
-        # 0.62 (not something closer to the window edge) is deliberate:
-        # the glow drawn in _paint_glow reaches out to radius * 1.35,
-        # and _energy_scale can push radius up to 1.10x at full
-        # speaking activity. 0.62 * 1.10 * 1.35 ≈ 0.92, which stays
-        # inside the window (and the 0.95-radius mask in
-        # _apply_mask) at every combination — a larger base fraction
-        # would let the glow get hard-clipped at the window edge
-        # right when it's brightest.
-        radius = min(rect.width(), rect.height()) / 2.0 * 0.62 * self._energy_scale
+        radius = min(rect.width(), rect.height()) / 2.0 * 0.78 * self._energy_scale
 
-        self._paint_glow(painter, center, radius)
-        self._paint_energy_wave(painter, center, radius)
-        self._paint_tick_bezel(painter, center, radius)
-        self._paint_dash_ring(painter, center, radius)
-        self._paint_core_ring(painter, center, radius)
-        self._paint_highlight_arc(painter, center, radius)
-        self._paint_indicator_dots(painter, center, radius)
+        seconds_left = None
+        if self._reminder_deadline > 0.0:
+            remaining = self._reminder_deadline - time.monotonic()
+            if remaining > 0.0:
+                seconds_left = remaining
+            else:
+                self._reminder_deadline = 0.0
+                self._reminder_text = ""
 
-        if self._config.particles_enabled:
-            self._paint_particles(painter)
+        self._face.paint(
+            painter,
+            center,
+            radius,
+            self._palette,
+            self._reminder_text,
+            seconds_left,
+        )
 
         painter.end()
+
 
     def _paint_glow(self, painter: QPainter, center: QPointF, radius: float) -> None:
         intensity = self._config.glow_intensity * (0.75 + 0.5 * self._activity)
@@ -420,7 +477,7 @@ class HologramOverlay(QWidget):
     def _paint_core_ring(self, painter: QPainter, center: QPointF, radius: float) -> None:
         """The bright, mostly-solid inner ring — the dial's main
         boundary, equivalent to the glowing cyan ring around the
-        empty (text-free, by design) center in the reference image."""
+        empty centre in the reference image."""
         core_radius = radius * 0.58
 
         color = QColor(self._palette.ring)
@@ -497,6 +554,72 @@ class HologramOverlay(QWidget):
                 dot_radius,
                 dot_radius,
             )
+
+    def _paint_reminder(self, painter: QPainter, center: QPointF, radius: float) -> None:
+        """Draws the pending reminder's countdown in the dial's centre.
+
+        The one place this widget draws text, and deliberately so: a
+        countdown nobody can read is not a countdown. It sits inside
+        the core ring, which is empty by design, so nothing overlaps.
+        """
+        if self._reminder_deadline <= 0.0:
+            return
+
+        remaining = self._reminder_deadline - time.monotonic()
+
+        if remaining <= 0.0:
+            # Just fired — clear rather than leave "0:00" on the dial.
+            self._reminder_deadline = 0.0
+            self._reminder_text = ""
+            return
+
+        minutes, seconds = divmod(int(remaining + 0.5), 60)
+        clock = f"{minutes}:{seconds:02d}"
+
+        text_radius = radius * 0.58
+
+        font = painter.font()
+        font.setPointSizeF(max(10.0, text_radius * 0.34))
+        font.setBold(True)
+        painter.setFont(font)
+
+        colour = QColor(self._palette.particle)
+        colour.setAlphaF(min(1.0, 0.65 + 0.35 * self._activity))
+        painter.setPen(QPen(colour))
+
+        painter.drawText(
+            QRectF(
+                center.x() - text_radius,
+                center.y() - text_radius * 0.55,
+                text_radius * 2,
+                text_radius * 0.7,
+            ),
+            Qt.AlignHCenter | Qt.AlignVCenter,
+            clock,
+        )
+
+        if not self._reminder_text:
+            return
+
+        small = painter.font()
+        small.setPointSizeF(max(7.0, text_radius * 0.16))
+        small.setBold(False)
+        painter.setFont(small)
+
+        label_colour = QColor(self._palette.accent)
+        label_colour.setAlphaF(0.8)
+        painter.setPen(QPen(label_colour))
+
+        painter.drawText(
+            QRectF(
+                center.x() - text_radius * 0.95,
+                center.y() + text_radius * 0.18,
+                text_radius * 1.9,
+                text_radius * 0.5,
+            ),
+            Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap,
+            self._reminder_text,
+        )
 
     def _paint_particles(self, painter: QPainter) -> None:
         base_color = self._palette.particle

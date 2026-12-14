@@ -118,7 +118,56 @@ class IntentClassifier:
         "song bajao",
         "song chalao",
         "song play karo",
+    
     )
+
+
+
+    # A question about an ability is not a request to use it. "Can you
+    # click things on my screen?" used to answer "screen vision is
+    # disabled", because "on my screen" matched a VISION trigger.
+    _CAPABILITY_QUESTION_PREFIXES = (
+        "can you",
+        "could you",
+        "are you able",
+        "do you",
+        "what can you",
+        "what are you able",
+    )
+
+    _CAPABILITY_GENERIC_OBJECTS = (
+        "things",
+        "anything",
+        "something",
+        "stuff",
+        "elements",
+        "buttons",
+        "controls",
+        "my screen",
+        "the screen",
+        "my computer",
+        "my pc",
+        "my laptop",
+        "this machine",
+        "applications",
+        "apps",
+    )
+
+    def _is_capability_question(self, message: str) -> bool:
+        """Whether the user is asking what EON can do, not to do it."""
+        stripped = message.strip()
+
+        if not stripped.startswith(self._CAPABILITY_QUESTION_PREFIXES):
+            return False
+
+        # A named target is a request ("can you open notepad"); a
+        # generic object is a question about ability ("can you open
+        # applications").
+        return any(obj in stripped for obj in self._CAPABILITY_GENERIC_OBJECTS)
+
+
+
+
 
     # "play <song>". The verb has to sit near the start: "play
     # despacito" and "can you play despacito" are requests, whereas
@@ -578,6 +627,10 @@ class IntentClassifier:
                 IntentType.TYPE_TEXT,
                 target=text.strip()[len(type_prefix):].strip(),
             )
+
+
+        if self._is_capability_question(message):
+            return Intent(IntentType.CHAT)
 
         if any(
             trigger in message for trigger in self.VISION_TRIGGERS

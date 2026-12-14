@@ -130,6 +130,40 @@ _SMALL_TALK = (
 )
 
 
+# Questions about EON itself. No search result can answer these, and
+# grounding them actively hurts: asked "what can you do?", the search
+# returned a Wikipedia page about an actor, and the verifier then hedged
+# EON's own — correct — capability list because the "evidence" was junk.
+_SELF_REFERENCE = (
+    "what can you do",
+    "what can't you do",
+    "what can you not do",
+    "what are you capable of",
+    "what are your capabilities",
+    "what are your abilities",
+    "what are your features",
+    "what can i ask you",
+    "what can you help with",
+    "what can you help me with",
+    "what do you do",
+    "how do you work",
+    "are you able to",
+    "what are you able to do",
+    "do you have access",
+    "can you click",
+    "can you control",
+    "can you type",
+    "can you hear",
+    "can you speak",
+    "can you talk",
+    "can you remember",
+    "can you see my screen",
+    "can you access my",
+    "what languages do you speak",
+)
+
+
+
 # Words that mean "I am asking about now". An encyclopedia cannot answer
 # these: its article intros describe *topics* and carry no date, so a
 # question about something recent gets answered with whatever old event
@@ -307,6 +341,10 @@ def looks_like_knowledge_question(text: str) -> bool:
 
     if any(phrase in stripped for phrase in _SMALL_TALK):
         return False
+
+    if any(phrase in stripped for phrase in _SELF_REFERENCE):
+        return False
+
 
     if stripped.split()[0].strip(",.!?;:") in _QUESTION_STARTERS:
         return True
