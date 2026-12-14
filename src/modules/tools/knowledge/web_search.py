@@ -160,6 +160,31 @@ _SELF_REFERENCE = (
     "can you see my screen",
     "can you access my",
     "what languages do you speak",
+    # Questions about this machine. No web page knows the battery level
+    # of *this* laptop, so searching for it spends a minute and returns
+    # nothing — which is exactly what the log showed for "what's my
+    # battery". These skip grounding entirely; the built-in tools answer
+    # them, and the model answers from what it is told.
+    "my battery",
+    "battery level",
+    "battery percentage",
+    "how much battery",
+    "battery status",
+    "is my laptop charging",
+    "my laptop",
+    "my pc",
+    "my computer",
+    "my machine",
+    "my disk",
+    "my storage",
+    "my memory",
+    "my ram",
+    "my cpu",
+    "my screen",
+    "my volume",
+    "my files",
+    "how much disk space",
+    "how much space is left",
 )
 
 

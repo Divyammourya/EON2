@@ -82,6 +82,25 @@ class IntentClassifier:
         "what's the time",
         "whats the time",
         "current time",
+        # Rain and forecast questions. These used to reach the tool
+        # router, which spends a model call — eleven seconds on EON's
+        # machine — deciding something a phrase list already knows.
+        "will it rain",
+        "is it going to rain",
+        "is it going to be sunny",
+        "going to rain",
+        "rain today",
+        "rain tomorrow",
+        "chance of rain",
+        "do i need an umbrella",
+        "need an umbrella",
+        "should i take an umbrella",
+        "what's the forecast",
+        "whats the forecast",
+        "forecast today",
+        "forecast tomorrow",
+        "how hot is it",
+        "how cold is it",
         # Hinglish/Hindi
         "mausam kaisa hai",
         "aaj mausam kaisa hai",
