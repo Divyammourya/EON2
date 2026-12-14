@@ -56,6 +56,7 @@ class BodyDisplay(str, Enum):
     COUNT = "count"
     RESULT = "result"
     DATE = "date"
+    CLOCK = "clock"
     ACTIVITY = "activity"
 
 
@@ -209,12 +210,12 @@ class HologramBody:
             text: The time, or empty to take it off the panel.
             fresh: The time was just asked for, so it outranks older answers.
         """
-        entry = self._entries.get(BodyDisplay.DATE)
+        entry = self._entries.get(BodyDisplay.CLOCK)
 
         if not text:
-            self._entries.pop(BodyDisplay.DATE, None)
+            self._entries.pop(BodyDisplay.CLOCK, None)
         elif entry is None or fresh:
-            self._store(_Entry(BodyDisplay.DATE, text))
+            self._store(_Entry(BodyDisplay.CLOCK, text))
         else:
             entry.headline = text
 

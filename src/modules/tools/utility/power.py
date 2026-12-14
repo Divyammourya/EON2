@@ -17,13 +17,16 @@ BatteryReader = Callable[[], "tuple[int, bool] | None"]
 SHOW_SECONDS = 15.0
 
 # Whole-message matches only: "why does my battery drain" is for the model.
+_MINE = r"(?:(?:the|my|this|current|power|laptop(?:'?s)?|system(?:'?s)?|pc) )*"
+_WHERE = r"(?:my|the|this) (?:laptop|pc|system)"
 _ASKS = re.compile(
     r"^\W*(?:eon\b\W*)?(?:(?:can|could) you\s+)?(?:please\s+)?"
-    r"(?:(?:show|check|tell)(?: me)? (?:the |my )?battery(?: level| status| percentage)?"
-    r"|(?:the |my )?battery(?: level| status| percentage)?"
-    r"|what(?: i|')?s (?:the |my )?battery(?: level| status| percentage)?"
-    r"|how much (?:battery|charge)(?: (?:is )?(?:left|remaining)| do i have(?: left)?)?"
-    r"|battery kitni hai)"
+    r"(?:(?:show|check|tell)(?: me)? )?"
+    r"(?:what(?: i|')?s |how much (?:is )?|how many percent(?: of)? )?"
+    r"(?:" + _MINE + r"battery(?: (?:level|status|percentage|percent|power|backup|charge))?"
+    r"|(?<=how much )charge)"
+    r"(?: (?:is|left|remaining|there|kitni|hai|bachi|do i have"
+    r"|does " + _WHERE + r" have|(?:in|on) " + _WHERE + r"))*"
     r"(?:\s+(?:please|now|sir|eon))*\W*$",
     re.IGNORECASE,
 )

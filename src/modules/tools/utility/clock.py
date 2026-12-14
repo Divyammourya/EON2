@@ -15,8 +15,13 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
+from src.modules.tools.utility.body_feed import BodyFeed
+
 #: How long the time stays up after a single question.
 SHOW_SECONDS = 10.0
+
+#: How long an asked-for date stays on the panel.
+DATE_SECONDS = 15.0
 
 _LEAD = r"^\W*(?:(?:hey|ok|okay)\s+)?(?:eon\b\W*)?(?:(?:can|could|will|would) you\s+)?(?:please\s+)?"
 _TAIL = r"(?:\s+(?:please|now|right now|eon|sir))*\W*$"
@@ -49,9 +54,17 @@ _SHOW = _pattern(
 )
 
 
+_DATE = _pattern(
+    r"(?:(?:show|tell)(?: me)? )?(?:what(?: i|')?s )?(?:the |today'?s )?date(?: today| is it)?"
+    r"|what date is it(?: today)?"
+    r"|(?:tell me )?what day is it(?: today)?"
+    r"|(?:aaj )?(?:kya )?(?:tareekh|date) (?:kya )?hai"
+)
+
+
 def is_command(text: str) -> bool:
     """Whether ``text`` asks for the time or changes the clock."""
-    return any(p.match(text) for p in (_STOP, _KEEP, _SHOW))
+    return any(p.match(text) for p in (_STOP, _KEEP, _SHOW, _DATE))
 
 
 class ClockDisplay:
@@ -88,7 +101,12 @@ def format_time(now: datetime) -> str:
     return now.strftime("%I:%M %p").lstrip("0")
 
 
-def handle(text: str, display: ClockDisplay, now: datetime | None = None) -> str | None:
+def handle(
+    text: str,
+    display: ClockDisplay,
+    now: datetime | None = None,
+    feed: BodyFeed | None = None,
+) -> str | None:
     """Runs a clock command, or returns ``None`` if it is not one."""
     if _STOP.match(text):
         display.hide()
@@ -101,5 +119,14 @@ def handle(text: str, display: ClockDisplay, now: datetime | None = None) -> str
     if _SHOW.match(text):
         display.show()
         return f"It is {format_time(now or datetime.now())}, sir."
+
+    if _DATE.match(text):
+        today = now or datetime.now()
+
+        if feed is not None:
+            short = f"{today:%a} {today.day} {today:%b}"
+            feed.put(lambda body: body.set_date(short, seconds=DATE_SECONDS))
+
+        return f"Today is {today:%A}, {today.day} {today:%B %Y}, sir."
 
     return None

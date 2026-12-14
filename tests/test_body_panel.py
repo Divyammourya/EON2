@@ -1,8 +1,10 @@
 """What the hologram's body shows, and who wins."""
 
+from datetime import datetime
+
 import pytest
 
-from src.modules.tools.utility import power
+from src.modules.tools.utility import clock, power
 from src.modules.tools.utility.body_feed import BodyFeed
 
 pytest.importorskip("PySide6")
@@ -33,7 +35,7 @@ def test_the_newest_answer_wins_and_expires():
 
     assert body.current is BodyDisplay.WEATHER
     run(body, 1)
-    assert body.current is BodyDisplay.DATE
+    assert body.current is BodyDisplay.CLOCK
     body.set_clock("")
     assert body.current is BodyDisplay.EMPTY
 
@@ -56,3 +58,33 @@ def test_asking_for_the_battery_answers_and_shows_it():
     assert reply == "The battery is at 64 percent and charging, sir."
     assert body.current is BodyDisplay.BATTERY
     assert power.handle("why does my battery drain", lambda: (64, True), feed) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["battery", "how much the power battery is left", "how much battery is left",
+     "what's my laptop battery percentage?", "tell me how much charge is left",
+     "battery kitni hai"],
+)
+def test_ways_of_asking_for_the_battery(text):
+    assert power.is_command(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["why does my battery drain", "how much is a new battery", "how to save battery",
+     "how much does a car battery cost"],
+)
+def test_other_battery_questions_are_left_alone(text):
+    assert not power.is_command(text)
+
+
+def test_the_date_is_said_and_shown_beside_the_clock():
+    feed, body = BodyFeed(), HologramBody()
+
+    reply = clock.handle("date", clock.ClockDisplay(), datetime(2026, 12, 14, 18, 0), feed)
+    feed.apply_to(body)
+    body.set_clock("")  # every frame with the clock off must not remove the date
+
+    assert reply == "Today is Monday, 14 December 2026, sir."
+    assert body.current is BodyDisplay.DATE

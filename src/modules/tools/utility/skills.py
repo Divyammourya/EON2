@@ -56,7 +56,7 @@ class LocalSkills:
         if not self._enabled or not text.strip():
             return None
 
-        reply = clock.handle(text, self._clock)
+        reply = clock.handle(text, self._clock, feed=self._body_feed)
 
         if reply is not None:
             return reply
