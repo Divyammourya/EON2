@@ -44,6 +44,8 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QRadialGradient
 
 from src.ui.hologram.theme import HologramPalette
 
+from src.ui.hologram.body import Activity, BodyDisplay, HologramBody
+
 
 class FaceExpression(str, Enum):
     """The states the face can hold.
@@ -144,6 +146,9 @@ class HologramFace:
 
         self._expression = FaceExpression.IDLE
 
+        self._body = HologramBody()
+
+
         self._speaking = False
         self._blink = 0.0
         self._blink_wait = self._random.uniform(self._BLINK_MIN_WAIT, self._BLINK_MAX_WAIT)
@@ -218,6 +223,9 @@ class HologramFace:
 
         self._advance_blink(dt)
         self._advance_bars(dt, speaking, activity)
+
+        self._body.advance(dt)
+
 
         self._hover += (self._hover_target - self._hover) * min(1.0, dt * 9.0)
         self._drift_phase = (self._drift_phase + dt * 0.35) % math.tau
@@ -345,11 +353,7 @@ class HologramFace:
         head_h: float,
         clock_text: str = "",
     ) -> None:
-        """A simple body under the head, with a chest light or the time.
-
-        Kept deliberately plain: the head is where the personality is,
-        and a detailed body competes with it at this size.
-        """
+        """A simple body under the head, with the status panel on it."""
         body_w = radius * 0.92
         body_h = radius * 0.58
         body_rect = QRectF(
@@ -366,18 +370,10 @@ class HologramFace:
         painter.drawRoundedRect(body_rect, radius * 0.16, radius * 0.16)
 
         if clock_text:
-            self._paint_clock(painter, body_rect, palette, clock_text)
-            return
+            self._body.set_date(clock_text)
 
-        light = QColor(palette.particle)
-        light.setAlphaF(min(1.0, 0.85 * self._brightness() * self._shape.glow))
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(light)
-        painter.drawEllipse(
-            QPointF(body_rect.center().x(), body_rect.center().y()),
-            radius * 0.055,
-            radius * 0.055,
-        )
+        self._body.paint(painter, body_rect, palette, self._brightness())
+
 
     def _paint_clock(
         self,
@@ -842,3 +838,8 @@ class HologramFace:
         painter.setPen(Qt.NoPen)
         painter.setBrush(tip_colour)
         painter.drawEllipse(tip, head_h * 0.045, head_h * 0.045)
+
+    @property
+    def body(self) -> HologramBody:
+        """The body panel, so callers can set what it shows."""
+        return self._body
