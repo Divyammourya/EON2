@@ -296,6 +296,12 @@ class ConversationManager:
             it still maps to a valid ``ActionType``; otherwise, the
             usual ``intent.detect`` → ``router.route`` result.
         """
+        # The clock, date and battery match only a whole, unambiguous
+        # message, so they win even over a learned phrase: "date" once
+        # learned as a weather question must not shadow the date itself.
+        if clock.is_command(text) or power.is_command(text):
+            return Action(type=ActionType.CHAT, target="")
+
         if self.memory is not None:
             learned = self.memory.get_learned_phrase(text)
 
@@ -311,15 +317,10 @@ class ConversationManager:
                     # raising over a stale row.
                     pass
 
-        # The clock, lists and reminders are answered by the local skills. Sent to
+        # Lists and reminders are answered by the local skills. Sent to
         # the keyword rules or the tool router, "remind me to check my
         # email" would read the inbox instead.
-        if (
-            clock.is_command(text)
-            or power.is_command(text)
-            or reminders.is_command(text)
-            or lists.parse_command(text)
-        ):
+        if reminders.is_command(text) or lists.parse_command(text):
             return Action(type=ActionType.CHAT, target="")
 
         intent = self.intent.detect(text)

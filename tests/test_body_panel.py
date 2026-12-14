@@ -1,9 +1,13 @@
 """What the hologram's body shows, and who wins."""
 
 from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from src.modules.actions.models import ActionType
+from src.modules.conversation.manager import ConversationManager
 from src.modules.tools.utility import clock, power
 from src.modules.tools.utility.body_feed import BodyFeed
 
@@ -55,7 +59,7 @@ def test_asking_for_the_battery_answers_and_shows_it():
     reply = power.handle("how much battery do i have?", lambda: (64, True), feed)
     feed.apply_to(body)
 
-    assert reply == "The battery is at 64 percent and charging, sir."
+    assert reply == "The battery is at 64 percent and plugged in, sir."
     assert body.current is BodyDisplay.BATTERY
     assert power.handle("why does my battery drain", lambda: (64, True), feed) is None
 
@@ -88,3 +92,13 @@ def test_the_date_is_said_and_shown_beside_the_clock():
 
     assert reply == "Today is Monday, 14 December 2026, sir."
     assert body.current is BodyDisplay.DATE
+
+
+def test_a_learned_phrase_does_not_shadow_the_date():
+    memory = MagicMock()
+    memory.get_learned_phrase.return_value = ("weather", "what is the date today?")
+    manager = SimpleNamespace(memory=memory)
+
+    action = ConversationManager._detect_action(manager, "date")
+
+    assert action.type is ActionType.CHAT

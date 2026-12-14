@@ -53,5 +53,5 @@ def handle(text: str, reader: BatteryReader | None, feed: BodyFeed | None) -> st
             lambda body: body.set_battery(percent, charging=charging, seconds=SHOW_SECONDS)
         )
 
-    state = " and charging" if charging else ""
+    state = " and plugged in" if charging else ""
     return f"The battery is at {percent} percent{state}, sir."
