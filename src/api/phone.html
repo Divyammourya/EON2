@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EON">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>EON</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0b1220; color: #e6edf7; }
+  header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
+           padding: calc(env(safe-area-inset-top) + .6rem) 1rem .6rem; background: #0b1220; }
+  h1 { font-size: 1.1rem; letter-spacing: .12em; color: #4dd0e1; margin: 0; }
+  button { padding: .7rem 1rem; border-radius: .6rem; border: 0; background: #4dd0e1; color: #06202a;
+           font: inherit; font-weight: 600; }
+  button.quiet { background: #26364f; color: #e6edf7; }
+  input { flex: 1; min-width: 0; padding: .8rem; border-radius: .6rem; border: 1px solid #26364f;
+          background: #111c2e; color: inherit; font: inherit; }
+  #log { display: flex; flex-direction: column; gap: .6rem; padding: 0 1rem 7rem; }
+  #log p { margin: 0; padding: .6rem .8rem; border-radius: .7rem; max-width: 85%;
+           white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log .me { align-self: flex-end; background: #1f6feb; }
+  #log .eon { align-self: flex-start; background: #16233a; }
+  #log .wait { align-self: flex-start; color: #7d8ba3; font-style: italic; }
+  #f { position: fixed; inset: auto 0 0 0; display: flex; gap: .5rem; background: #0b1220;
+       padding: .75rem .75rem calc(env(safe-area-inset-bottom) + .75rem); border-top: 1px solid #1c2942; }
+  .screen { position: fixed; inset: 0; z-index: 2; background: #0b1220; display: flex;
+            flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 1.5rem; }
+  #orb { width: 11rem; height: 11rem; border-radius: 50%; padding: 0; border: 3px solid #4dd0e1;
+         background: #111c2e; color: #e6edf7; transition: transform .1s, background .2s; }
+  #orb[data-state="hearing"] { background: #1f6feb; }
+  #orb[data-state="thinking"] { animation: pulse 1.2s infinite alternate; }
+  #orb[data-state="speaking"] { background: #14555f; }
+  @keyframes pulse { to { opacity: .35; } }
+  #caption { max-width: 30rem; max-height: 30vh; overflow: auto; text-align: center; color: #aab8cf; }
+  #login form { display: flex; gap: .5rem; width: 100%; max-width: 20rem; }
+</style>
+</head>
+<body>
+<header><h1>EON</h1><button id="clear" class="quiet" type="button">Clear</button></header>
+<div id="log"></div>
+<form id="f">
+  <input id="t" autocomplete="off" autocapitalize="sentences" placeholder="Ask EON...">
+  <button type="submit">Send</button>
+  <button id="talk" type="button" class="quiet">Voice</button>
+</form>
+
+<div id="voice" class="screen" hidden>
+  <button id="orb" type="button">Listening</button>
+  <div id="caption"></div>
+  <button id="end" type="button" class="quiet">End</button>
+</div>
+
+<div id="login" class="screen" hidden>
+  <p id="why">Enter the passcode shown in EON's console.</p>
+  <form id="lf">
+    <input id="code" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Passcode">
+    <button type="submit">Open</button>
+  </form>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Storage can be unavailable (private windows), so every use is guarded.
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch (e) {} },
+};
+
+// --- chat log ----------------------------------------------------------
+let past = [];
+try { past = JSON.parse(store.get("eon.chat") || "[]"); } catch (e) {}
+
+function draw(kind, text) {
+  const p = document.createElement("p");
+  p.className = kind;
+  p.textContent = text;
+  $("log").appendChild(p);
+  window.scrollTo(0, document.body.scrollHeight);
+  return p;
+}
+
+function add(kind, text) {
+  past = past.concat([[kind, text]]).slice(-100);
+  store.set("eon.chat", JSON.stringify(past));
+  return draw(kind, text);
+}
+
+past.forEach(([kind, text]) => draw(kind, text));
+
+$("clear").onclick = () => {
+  past = [];
+  store.set("eon.chat", "[]");
+  $("log").textContent = "";
+};
+
+// --- talking to EON ----------------------------------------------------
+let passcode = store.get("eon.code") || "";
+
+async function post(url, body, type) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": type || "application/json", "X-EON-Passcode": passcode },
+    body: type ? body : JSON.stringify(body),
+  });
+  if (response.status === 401 || response.status === 429) {
+    const data = await response.json();
+    showLogin(data.error);
+    throw new Error(data.error);
+  }
+  return response;
+}
+
+function showLogin(message) {
+  stopVoice();
+  $("why").textContent = passcode ? message : "Enter the passcode shown in EON's console.";
+  $("login").hidden = false;
+}
+
+$("lf").onsubmit = async (event) => {
+  event.preventDefault();
+  passcode = $("code").value.trim();
+  try {
+    await post("/login", {});
+    store.set("eon.code", passcode);
+    $("code").value = "";
+    $("login").hidden = true;
+  } catch (e) {}
+};
+
+// --- playing speech ----------------------------------------------------
+// One AudioContext, woken by a tap: iPhones refuse to play audio otherwise.
+let player = null;
+let source = null;
+let speechRun = 0;
+
+function unlockAudio() {
+  if (!player) player = new (window.AudioContext || window.webkitAudioContext)();
+  if (player.state === "suspended") player.resume();
+}
+
+function stopSpeaking() {
+  speechRun += 1;
+  if (source) { try { source.stop(); } catch (e) {} source = null; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+
+async function fetchSpeech(sentence) {
+  try {
+    const response = await post("/speak", { text: sentence });
+    if (!response.ok) return null;
+    return await player.decodeAudioData(await response.arrayBuffer());
+  } catch (e) {
+    return null;
+  }
+}
+
+function play(buffer) {
+  return new Promise((done) => {
+    source = player.createBufferSource();
+    source.buffer = buffer;
+    source.connect(player.destination);
+    source.onended = done;
+    source.start();
+  });
+}
+
+// Used when the laptop cannot produce audio: the phone's own voice.
+function sayOnPhone(sentence) {
+  return new Promise((done) => {
+    if (!window.speechSynthesis) return done();
+    const utterance = new SpeechSynthesisUtterance(sentence);
+    utterance.onend = utterance.onerror = done;
+    speechSynthesis.speak(utterance);
+  });
+}
+
+// Sentence by sentence, so the first is heard while the rest are prepared.
+async function speak(text) {
+  stopSpeaking();
+  const run = speechRun;
+  const sentences = text.split(/(?<=[.!?।])\s+/).map((s) => s.trim()).filter(Boolean);
+  let next = sentences.length ? fetchSpeech(sentences[0]) : null;
+  for (let i = 0; i < sentences.length; i++) {
+    const buffer = await next;
+    next = i + 1 < sentences.length ? fetchSpeech(sentences[i + 1]) : null;
+    if (run !== speechRun) return;
+    await (buffer ? play(buffer) : sayOnPhone(sentences[i]));
+    if (run !== speechRun) return;
+  }
+}
+
+// --- typed messages ----------------------------------------------------
+$("f").onsubmit = async (event) => {
+  event.preventDefault();
+  const text = $("t").value.trim();
+  if (!text) return;
+  unlockAudio();
+  $("t").value = "";
+  add("me", text);
+  const pending = draw("wait", "EON is thinking...");
+  try {
+    const data = await (await post("/ask", { text })).json();
+    pending.remove();
+    add("eon", data.reply || data.error || "(no reply)");
+    if (data.reply) speak(data.reply);
+  } catch (error) {
+    pending.remove();
+    add("eon", "Could not reach EON: " + error.message);
+  }
+};
+
+// --- voice mode --------------------------------------------------------
+// Listens, sends when you stop talking, plays the reply, listens again.
+const RATE = 16000;
+const SILENCE_SECONDS = 1.2;
+const MAX_SECONDS = 20;
+let mic = null;
+let state = "off";
+let session = 0;
+let wakeLock = null;
+let frames = [], preRoll = [], quiet = 0, loud = 0, noise = 0, seen = 0;
+
+function setState(next, label) {
+  state = next;
+  $("orb").dataset.state = next;
+  $("orb").textContent = label;
+  $("orb").style.transform = "";
+}
+
+function listen() {
+  frames = []; preRoll = []; quiet = 0; loud = 0;
+  setState("listening", "Listening");
+}
+
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (state !== "off" && document.visibilityState === "visible") keepAwake();
+});
+
+function downsample(input, from) {
+  const step = from / RATE;
+  const out = new Int16Array(Math.floor(input.length / step));
+  for (let i = 0; i < out.length; i++) {
+    const start = Math.floor(i * step), end = Math.max(start + 1, Math.floor((i + 1) * step));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += input[j];
+    const s = Math.max(-1, Math.min(1, sum / (end - start)));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+function onFrame(event) {
+  if (state !== "listening" && state !== "hearing") return;
+  const input = event.inputBuffer.getChannelData(0);
+  const seconds = input.length / event.inputBuffer.sampleRate;
+  let power = 0;
+  for (const s of input) power += s * s;
+  const level = Math.sqrt(power / input.length);
+
+  // The first few frames measure the room, so a fan is not mistaken for speech.
+  if (seen < 5) { noise += level / 5; seen += 1; return; }
+  const speaking = level > Math.max(0.015, Math.min(noise * 3, 0.08));
+  const pcm = downsample(input, event.inputBuffer.sampleRate);
+  $("orb").style.transform = "scale(" + (1 + Math.min(level * 2, 0.25)) + ")";
+
+  if (state === "listening") {
+    preRoll = preRoll.concat([pcm]).slice(-5);
+    loud = speaking ? loud + 1 : 0;
+    if (loud >= 2) { frames = preRoll.slice(); setState("hearing", "Go on"); }
+    return;
+  }
+  frames.push(pcm);
+  quiet = speaking ? 0 : quiet + seconds;
+  const length = frames.reduce((n, f) => n + f.length, 0) / RATE;
+  if (quiet >= SILENCE_SECONDS || length >= MAX_SECONDS) send();
+}
+
+async function send() {
+  const run = session;
+  const blob = new Blob(frames, { type: "application/octet-stream" });
+  frames = [];
+  if (blob.size < RATE) return listen();   // under half a second
+  setState("thinking", "Thinking");
+  try {
+    const data = await (await post("/listen", blob, "application/octet-stream")).json();
+    if (data.transcript) {
+      add("me", data.transcript);
+      add("eon", data.reply || data.error || "(no reply)");
+    }
+    if (run !== session) return;
+    $("caption").textContent = data.reply || data.error || "I did not catch that.";
+    if (data.reply) {
+      setState("speaking", "Tap to interrupt");
+      const mine = speechRun + 1;
+      await speak(data.reply);
+      if (speechRun !== mine) return;
+    }
+  } catch (error) {
+    if (run !== session) return;
+    $("caption").textContent = "Could not reach EON: " + error.message;
+  }
+  if (run === session) listen();
+}
+
+async function startVoice() {
+  unlockAudio();
+  stopSpeaking();
+  $("voice").hidden = false;
+  $("caption").textContent = "";
+  setState("thinking", "Starting");
+  const run = ++session;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    });
+    if (run !== session) return stream.getTracks().forEach((t) => t.stop());
+    const input = player.createMediaStreamSource(stream);
+    const processor = player.createScriptProcessor(4096, 1, 1);
+    processor.onaudioprocess = onFrame;
+    input.connect(processor);
+    processor.connect(player.destination);
+    mic = { stream, input, processor };
+    noise = 0; seen = 0;
+    keepAwake();
+    listen();
+  } catch (error) {
+    setState("off", "Unavailable");
+    $("caption").textContent = "Microphone unavailable. Open the https:// address and allow the microphone. " + error.message;
+  }
+}
+
+function stopVoice() {
+  session += 1;
+  state = "off";
+  stopSpeaking();
+  if (mic) {
+    mic.processor.disconnect();
+    mic.input.disconnect();
+    mic.stream.getTracks().forEach((t) => t.stop());
+    mic = null;
+  }
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  $("voice").hidden = true;
+}
+
+$("talk").onclick = startVoice;
+$("end").onclick = stopVoice;
+$("orb").onclick = () => {
+  if (state === "hearing") send();                      // send now, in a noisy room
+  else if (state === "speaking") { stopSpeaking(); listen(); }
+};
+
+// Last, so everything it may touch already exists.
+post("/login", {}).catch(() => {});
+</script>
+</body>
+</html>

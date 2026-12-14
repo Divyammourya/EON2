@@ -11,7 +11,9 @@ and it cannot fail to install.
 
 Endpoints
 ---------
-``GET  /``        The page the phone opens.
+``GET  /``        The page the phone opens (``phone.html``), with its
+                  manifest and icons.
+``POST /login``   Checks the passcode, nothing else.
 ``POST /ask``     ``{"text": "..."}`` -> ``{"reply": "..."}``
 ``POST /listen``  Raw audio (WAV, or headerless 16-bit mono PCM at
                   16 kHz) -> ``{"transcript": "...", "reply": "..."}``
@@ -21,20 +23,14 @@ Endpoints
 produce cheaply; the WAV header is added here rather than in
 JavaScript.
 
-What it does not do
--------------------
-It is **chat only**. The handlers are whatever the caller supplies, and
-the intended wiring is the conversation path, not the action executor.
-Actions need a permission prompt answered, and over HTTP there is no
-console to answer it — so wiring them in is a separate design question,
-not an oversight here.
-
 Security
 --------
 Binding to ``0.0.0.0`` exposes the endpoint to everything on the local
-network. That is the point — the phone needs it — but it also means
-anything else on the same Wi-Fi can reach it. Keep it to chat, and stop
-the server when you are not using it.
+network, and whatever handlers the caller wires in may reach EON's
+tools. So every POST must carry the passcode in ``X-EON-Passcode``. It
+is read from ``EON_PHONE_PASSCODE``, or else from
+``data/phone_passcode.txt``, which is created with a random code on
+first run. Repeated wrong guesses lock that address out for a while.
 
 Running it
 ----------
@@ -48,11 +44,17 @@ Then open ``http://<laptop-ip>:8000`` on the phone.
 from __future__ import annotations
 
 import argparse
+import hmac
 import io
 import json
+import os
+import secrets
+import struct
 import ssl
 import threading
+import time
 import wave
+import zlib
 from collections.abc import Callable
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -68,205 +70,81 @@ SAMPLE_RATE_HZ = 16_000
 DEFAULT_CERT_PATH = "data/api_cert.pem"
 DEFAULT_KEY_PATH = "data/api_key.pem"
 
-#: The page the phone opens. Deliberately one file, no build step, no
-#: framework — it can be "Added to Home Screen" from Chrome as-is.
-_PAGE = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1220">
-<title>EON</title>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; padding: 1rem; font: 16px/1.5 system-ui, sans-serif;
-         background: #0b1220; color: #e6edf7; }
-  h1 { font-size: 1.1rem; letter-spacing: .12em; text-transform: uppercase;
-       color: #4dd0e1; margin: 0 0 1rem; }
-  #log { display: flex; flex-direction: column; gap: .6rem;
-         padding-bottom: 7rem; }
-  #log p { margin: 0; padding: .6rem .8rem; border-radius: .7rem;
-           max-width: 85%; white-space: pre-wrap; word-wrap: break-word; }
-  #log .me { align-self: flex-end; background: #1f6feb; }
-  #log .eon { align-self: flex-start; background: #16233a; }
-  #log .wait { align-self: flex-start; color: #7d8ba3; font-style: italic; }
-  form { position: fixed; inset: auto 0 0 0; display: flex; gap: .5rem;
-         padding: .75rem; background: #0b1220;
-         border-top: 1px solid #1c2942; }
-  input { flex: 1; padding: .8rem; border-radius: .6rem;
-          border: 1px solid #26364f; background: #111c2e;
-          color: inherit; font: inherit; min-width: 0; }
-  button { padding: .8rem 1rem; border-radius: .6rem; border: 0;
-           background: #4dd0e1; color: #06202a; font: inherit;
-           font-weight: 600; }
-  #mic { background: #26364f; color: #e6edf7; }
-  #mic.on { background: #e5533d; color: #fff; }
-</style>
-</head>
-<body>
-<h1>EON</h1>
-<div id="log"></div>
-<form id="f">
-  <input id="t" autocomplete="off" autocapitalize="sentences"
-         placeholder="Ask EON...">
-  <button id="mic" type="button" title="Hold to talk">Mic</button>
-  <button type="submit">Send</button>
-</form>
-<script>
-const log = document.getElementById("log");
-const form = document.getElementById("f");
-const input = document.getElementById("t");
-const mic = document.getElementById("mic");
+#: The page the phone opens. One file, no build step, no framework.
+PAGE_PATH = Path(__file__).with_name("phone.html")
 
-function add(kind, text) {
-  const p = document.createElement("p");
-  p.className = kind;
-  p.textContent = text;
-  log.appendChild(p);
-  window.scrollTo(0, document.body.scrollHeight);
-  return p;
+#: Where a generated passcode is kept. ``data/`` is ignored by git.
+DEFAULT_PASSCODE_PATH = "data/phone_passcode.txt"
+
+#: Wrong guesses allowed from one address before it has to wait.
+MAX_ATTEMPTS = 5
+LOCKOUT_SECONDS = 60.0
+
+_ICON_SIZES = {
+    "/apple-touch-icon.png": 180,
+    "/icon-192.png": 192,
+    "/icon-512.png": 512,
 }
 
-function postJSON(url, body) {
-  return fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).then((r) => r.json());
+_MANIFEST = {
+    "name": "EON",
+    "short_name": "EON",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0b1220",
+    "theme_color": "#0b1220",
+    "icons": [
+        {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    ],
 }
 
-async function speak(text) {
-  if (!text) return;
-  try {
-    const response = await fetch("/speak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    if (!response.ok) return;
-    const url = URL.createObjectURL(await response.blob());
-    const audio = new Audio(url);
-    audio.onended = () => URL.revokeObjectURL(url);
-    await audio.play();
-  } catch (error) {
-    // Silence is acceptable here: the text is already on screen.
-  }
-}
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = "";
-  add("me", text);
-  const pending = add("wait", "EON is thinking...");
-  try {
-    const data = await postJSON("/ask", { text });
-    pending.remove();
-    add("eon", data.reply ?? data.error ?? "(no reply)");
-    speak(data.reply);
-  } catch (error) {
-    pending.remove();
-    add("eon", "Could not reach EON: " + error);
-  }
-});
+def load_passcode(path: str | Path = DEFAULT_PASSCODE_PATH) -> str:
+    """Returns the phone passcode, creating one on first use."""
+    configured = os.environ.get("EON_PHONE_PASSCODE", "").strip()
 
-// --- microphone -------------------------------------------------------
-// Records 16-bit mono PCM at 16 kHz and posts it to /listen, which
-// adds the WAV header server-side. Hold the button to talk; release to
-// send.
+    if configured:
+        return configured
 
-let recorder = null;
+    path = Path(path)
 
-async function startRecording() {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  });
-  const context = new AudioContext({ sampleRate: 16000 });
-  const source = context.createMediaStreamSource(stream);
-  const processor = context.createScriptProcessor(4096, 1, 1);
-  const chunks = [];
+    if path.exists():
+        saved = path.read_text(encoding="utf-8").strip()
 
-  processor.onaudioprocess = (event) => {
-    const samples = event.inputBuffer.getChannelData(0);
-    const pcm = new Int16Array(samples.length);
-    for (let i = 0; i < samples.length; i++) {
-      const s = Math.max(-1, Math.min(1, samples[i]));
-      pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-    }
-    chunks.push(new Uint8Array(pcm.buffer));
-  };
+        if saved:
+            return saved
 
-  source.connect(processor);
-  processor.connect(context.destination);
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(code, encoding="utf-8")
 
-  return {
-    stop: async () => {
-      processor.disconnect();
-      source.disconnect();
-      stream.getTracks().forEach((t) => t.stop());
-      await context.close();
-      return new Blob(chunks, { type: "application/octet-stream" });
-    },
-  };
-}
+    return code
 
-async function beginTalk() {
-  if (recorder) return;
-  try {
-    recorder = await startRecording();
-    mic.classList.add("on");
-    mic.textContent = "Listening";
-  } catch (error) {
-    recorder = null;
-    add("eon", "Microphone unavailable: " + error);
-  }
-}
 
-async function endTalk() {
-  if (!recorder) return;
-  const current = recorder;
-  recorder = null;
-  mic.classList.remove("on");
-  mic.textContent = "Mic";
+def _icon(size: int) -> bytes:
+    """Draws EON's ring as a PNG, so no image file has to be shipped."""
+    centre = (size - 1) / 2
+    rows = bytearray()
 
-  const blob = await current.stop();
-  if (blob.size < 3200) {
-    add("eon", "That was too short — hold the button while you speak.");
-    return;
-  }
+    for y in range(size):
+        rows.append(0)  # PNG filter type for this row
 
-  const pending = add("wait", "EON is listening...");
-  try {
-    const response = await fetch("/listen", {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: blob,
-    });
-    const data = await response.json();
-    pending.remove();
-    if (!data.transcript) {
-      add("eon", data.error ?? "I didn't catch that.");
-      return;
-    }
-    add("me", data.transcript);
-    add("eon", data.reply ?? "(no reply)");
-    speak(data.reply);
-  } catch (error) {
-    pending.remove();
-    add("eon", "Could not reach EON: " + error);
-  }
-}
+        for x in range(size):
+            radius = ((x - centre) ** 2 + (y - centre) ** 2) ** 0.5 / size
+            ring = 0.24 <= radius <= 0.32 or radius <= 0.08
+            rows += b"\x4d\xd0\xe1" if ring else b"\x0b\x12\x20"
 
-mic.addEventListener("mousedown", beginTalk);
-mic.addEventListener("touchstart", (e) => { e.preventDefault(); beginTalk(); });
-mic.addEventListener("mouseup", endTalk);
-mic.addEventListener("mouseleave", endTalk);
-mic.addEventListener("touchend", (e) => { e.preventDefault(); endTalk(); });
-</script>
-</body>
-</html>
-"""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data)
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )
 
 
 def _looks_like_wav(data: bytes) -> bool:
@@ -314,23 +192,68 @@ class _Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         return self.rfile.read(length) if length else b""
 
-    def _json_body(self) -> dict | None:
-        raw = self._body()
+    def _authorised(self) -> bool:
+        """Checks the passcode, answering the request itself if it fails."""
+        expected = self.server.passcode
 
+        if not expected:
+            return True
+
+        address = self.client_address[0]
+        given = self.headers.get("X-EON-Passcode", "")
+
+        with self.server.auth_lock:
+            count, since = self.server.failures.get(address, (0, 0.0))
+
+            if count >= MAX_ATTEMPTS and time.monotonic() - since < LOCKOUT_SECONDS:
+                status, message = 429, "Too many wrong passcodes. Wait a minute."
+            elif hmac.compare_digest(given.encode(), expected.encode()):
+                self.server.failures.pop(address, None)
+                return True
+            else:
+                # A page with no code yet is not a guess.
+                if given:
+                    count = count + 1 if count < MAX_ATTEMPTS else 1
+                    self.server.failures[address] = (count, time.monotonic())
+
+                status, message = 401, "Wrong passcode."
+
+        self._json(status, {"error": message})
+        return False
+
+    def _json_body(self) -> dict | None:
         try:
-            return json.loads(raw or b"{}")
+            return json.loads(self._raw or b"{}")
         except json.JSONDecodeError:
             return None
 
     def do_GET(self) -> None:  # noqa: N802 - name fixed by BaseHTTPRequestHandler
         if self.path in ("/", "/index.html"):
-            self._send(200, _PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            self._send(200, PAGE_PATH.read_bytes(), "text/html; charset=utf-8")
+            return
+
+        if self.path == "/manifest.webmanifest":
+            body = json.dumps(_MANIFEST).encode("utf-8")
+            self._send(200, body, "application/manifest+json")
+            return
+
+        if self.path in _ICON_SIZES:
+            self._send(200, _icon(_ICON_SIZES[self.path]), "image/png")
             return
 
         self._send(404, b"not found", "text/plain; charset=utf-8")
 
     def do_POST(self) -> None:  # noqa: N802 - name fixed by BaseHTTPRequestHandler
-        if self.path == "/ask":
+        # Read before answering: closing with an unread body can reset
+        # the connection before the phone sees the reply.
+        self._raw = self._body()
+
+        if not self._authorised():
+            return
+
+        if self.path == "/login":
+            self._json(200, {"ok": True})
+        elif self.path == "/ask":
             self._handle_ask()
         elif self.path == "/listen":
             self._handle_listen()
@@ -370,7 +293,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(503, {"error": "no listen handler wired"})
             return
 
-        audio = self._body()
+        audio = self._raw
 
         if len(audio) < 3200:  # under ~0.1s of 16-bit audio
             self._json(400, {"error": "audio too short"})
@@ -427,6 +350,7 @@ class _Server(ThreadingHTTPServer):
     ask_handler: Callable[[str], str] | None = None
     listen_handler: Callable[[bytes], dict] | None = None
     speak_handler: Callable[[str], bytes] | None = None
+    passcode: str = ""
 
 
 class EonApiServer:
@@ -438,6 +362,8 @@ class EonApiServer:
             needs.
         port: TCP port. ``0`` picks a free one, which is what the tests
             use.
+        passcode: What the phone must send. ``None`` loads or creates
+            one; an empty string turns the check off, for tests.
     """
 
     def __init__(
@@ -446,8 +372,12 @@ class EonApiServer:
         port: int = 8000,
         certfile: str | Path | None = None,
         keyfile: str | Path | None = None,
+        passcode: str | None = None,
     ) -> None:
         self._server = _Server((host, port), _Handler)
+        self._server.passcode = load_passcode() if passcode is None else passcode
+        self._server.failures = {}
+        self._server.auth_lock = threading.Lock()
         self._thread: threading.Thread | None = None
 
         # A self-signed pair in data/ switches this to HTTPS without any
@@ -505,6 +435,9 @@ class EonApiServer:
 
     def start(self) -> None:
         """Serves in the background; returns immediately."""
+        if self._server.passcode:
+            print(f"Phone passcode: {self._server.passcode}")
+
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             name="eon-api",
