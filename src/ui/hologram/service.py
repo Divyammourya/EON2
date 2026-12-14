@@ -9,6 +9,7 @@ from __future__ import annotations
 import signal
 
 from src.core.logger import get_logger
+from src.modules.tools.utility.clock import ClockDisplay
 from src.ui.hologram.config import HologramConfig
 
 logger = get_logger("Hologram")
@@ -55,8 +56,13 @@ class DesktopCompanionService:
     practice, but a second concurrent instance is not supported.
     """
 
-    def __init__(self, config: HologramConfig) -> None:
+    def __init__(
+        self,
+        config: HologramConfig,
+        clock_display: ClockDisplay | None = None,
+    ) -> None:
         self._config = config
+        self._clock_display = clock_display
         self._app = None
         self._overlay = None
         self._wake_timer = None
@@ -107,7 +113,9 @@ class DesktopCompanionService:
             # be interpreted by Qt as "the application should exit".
             self._app.setQuitOnLastWindowClosed(False)
 
-            self._overlay = HologramOverlay(self._config)
+            self._overlay = HologramOverlay(
+                self._config, clock_display=self._clock_display
+            )
             self._overlay.show()
 
             logger.info(

@@ -70,6 +70,7 @@ from src.modules.tools.media.music import MusicTool
 from src.modules.tools.registry import ToolRegistry
 from src.modules.tools.utility.lists import DEFAULT_LISTS_PATH, ListStore
 from src.modules.tools.utility.skills import LocalSkills
+from src.modules.tools.utility.clock import ClockDisplay
 from src.modules.tools.launcher.tool import LauncherTool
 from src.modules.tools.system.vscode import VSCodeTool
 from src.modules.tools.system.browser import BrowserTool
@@ -195,6 +196,9 @@ def register_services(
         memory_max_messages,
     )
 
+    # Shared: the skill switches the clock on, the hologram draws it.
+    clock_display = ClockDisplay()
+
     brain = Brain(
         identity=identity,
         knowledge=WebSearchClient(
@@ -204,6 +208,7 @@ def register_services(
         skills=LocalSkills(
             store=ListStore(skills_lists_path),
             enabled=skills_enabled,
+            clock_display=clock_display,
         ),
         max_history_messages=memory_max_messages,
         keep_recent_messages=memory_keep_recent,
@@ -664,6 +669,7 @@ def register_services(
 
     hologram_service = DesktopCompanionService(
         config=hologram_config,
+        clock_display=clock_display,
     )
 
     reflection = ReflectionManager(memory=memory_service)

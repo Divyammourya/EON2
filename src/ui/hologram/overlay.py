@@ -35,6 +35,7 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal, S
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QRadialGradient, QRegion
 from PySide6.QtWidgets import QWidget
 
+from src.modules.tools.utility.clock import ClockDisplay
 from src.ui.hologram.config import HologramConfig, HologramSize
 from src.ui.hologram.theme import HologramPalette, get_palette
 
@@ -98,8 +99,15 @@ class HologramOverlay(QWidget):
     # rotating HUD" look rather than everything spinning as one unit.
     _RING_SPEEDS = (0.35, -0.22, 0.55)
 
-    def __init__(self, config: HologramConfig, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        config: HologramConfig,
+        parent: QWidget | None = None,
+        clock_display: ClockDisplay | None = None,
+    ) -> None:
         super().__init__(parent)
+
+        self._clock_display = clock_display
 
         self._config = config
         self._palette: HologramPalette = get_palette(config.theme)
@@ -390,6 +398,7 @@ class HologramOverlay(QWidget):
             self._palette,
             self._reminder_text,
             seconds_left,
+            clock_text=self._clock_display.text() if self._clock_display else "",
         )
 
         painter.end()

@@ -272,6 +272,7 @@ class HologramFace:
         palette: HologramPalette,
         reminder_text: str = "",
         reminder_seconds: float | None = None,
+        clock_text: str = "",
     ) -> None:
         """Draws the robot, centred on ``center``.
 
@@ -284,6 +285,7 @@ class HologramFace:
             palette: The active palette; the robot follows the theme.
             reminder_text: Message for a pending reminder, if any.
             reminder_seconds: Seconds until it fires, or ``None``.
+            clock_text: The time to show on the body, or empty for none.
         """
         self._paint_glow(painter, center, radius, palette)
 
@@ -291,7 +293,7 @@ class HologramFace:
         head_h = radius * 0.94
         head_center = QPointF(center.x(), center.y() - radius * 0.16)
 
-        self._paint_torso(painter, center, radius, palette, head_h)
+        self._paint_torso(painter, center, radius, palette, head_h, clock_text)
         self._paint_head(painter, head_center, head_w, head_h, palette)
         self._paint_screen(
             painter,
@@ -341,8 +343,9 @@ class HologramFace:
         radius: float,
         palette: HologramPalette,
         head_h: float,
+        clock_text: str = "",
     ) -> None:
-        """A simple body under the head, plus one chest light.
+        """A simple body under the head, with a chest light or the time.
 
         Kept deliberately plain: the head is where the personality is,
         and a detailed body competes with it at this size.
@@ -362,6 +365,10 @@ class HologramFace:
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(body_rect, radius * 0.16, radius * 0.16)
 
+        if clock_text:
+            self._paint_clock(painter, body_rect, palette, clock_text)
+            return
+
         light = QColor(palette.particle)
         light.setAlphaF(min(1.0, 0.85 * self._brightness() * self._shape.glow))
         painter.setPen(Qt.NoPen)
@@ -371,6 +378,39 @@ class HologramFace:
             radius * 0.055,
             radius * 0.055,
         )
+
+    def _paint_clock(
+        self,
+        painter: QPainter,
+        body: QRectF,
+        palette: HologramPalette,
+        text: str,
+    ) -> None:
+        """The time, on a dark panel so it reads over any wallpaper."""
+        glass = QColor(palette.glow).darker(320)
+        glass.setAlphaF(min(1.0, 0.85 * self._brightness()))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(glass)
+        inset = body.height() * 0.10
+        panel = body.adjusted(inset, inset, -inset, -inset)
+        painter.drawRoundedRect(panel, inset * 1.5, inset * 1.5)
+
+        font = painter.font()
+        font.setBold(True)
+        font.setPixelSize(max(8, int(panel.height() * 0.52)))
+        painter.setFont(font)
+
+        # Shrink to fit: "12:00 PM" is wider than "1:11 AM".
+        width = painter.fontMetrics().horizontalAdvance(text)
+
+        if width > panel.width() * 0.90:
+            font.setPixelSize(max(8, int(font.pixelSize() * panel.width() * 0.90 / width)))
+            painter.setFont(font)
+
+        colour = QColor(palette.particle)
+        colour.setAlphaF(min(1.0, 0.95 * self._brightness()))
+        painter.setPen(QPen(colour))
+        painter.drawText(panel, Qt.AlignCenter, text)
 
     def _paint_head(
         self,
