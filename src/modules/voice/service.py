@@ -90,7 +90,23 @@ class VoiceService:
         # interruption apart from a genuine playback failure.
         self._interrupted = threading.Event()
 
+        self._activity_listener: Callable[[str], None] | None = None
+
         logger.info("Voice Service initialized.")
+
+    def set_activity_listener(self, listener: Callable[[str], None] | None) -> None:
+        """Registers who to tell when EON is ``"listening"``,
+        ``"thinking"`` (transcribing) or ``"idle"``."""
+        self._activity_listener = listener
+
+    def _report(self, activity: str) -> None:
+        if self._activity_listener is None:
+            return
+
+        try:
+            self._activity_listener(activity)
+        except Exception:  # noqa: BLE001 - a display must never break listening
+            logger.exception("Activity listener failed.")
 
     def initialize(self) -> None:
         """
@@ -192,14 +208,19 @@ class VoiceService:
             paused_here = True
 
         try:
-            audio_bytes = self._record_wav(duration)
+            self._report("listening")
+            try:
+                audio_bytes = self._record_wav(duration)
+            finally:
+                if paused_here:
+                    self._resume_wake_word_listening()
+
+            session.metadata["audio_bytes"] = audio_bytes
+            self._report("thinking")
+
+            return self._manager.transcribe(session_id)
         finally:
-            if paused_here:
-                self._resume_wake_word_listening()
-
-        session.metadata["audio_bytes"] = audio_bytes
-
-        return self._manager.transcribe(session_id)
+            self._report("idle")
 
     def listen_until_silence(
         self,
@@ -232,36 +253,42 @@ class VoiceService:
             The recognition result, or ``None`` if no usable speech was
             captured.
         """
-        pcm_bytes = self._record_utterance(
-            wait_for_speech_seconds=(
-                wait_for_speech_seconds
-                if wait_for_speech_seconds is not None
-                else self._config.listen_start_timeout_seconds
-            ),
-            silence_end_seconds=(
-                silence_end_seconds
-                if silence_end_seconds is not None
-                else self._config.silence_end_seconds
-            ),
-            max_seconds=(
-                max_seconds
-                if max_seconds is not None
-                else self._config.listen_max_seconds
-            ),
-            min_speech_seconds=(
-                min_speech_seconds
-                if min_speech_seconds is not None
-                else self._config.listen_min_speech_seconds
-            ),
-        )
+        self._report("listening")
 
-        if pcm_bytes is None:
-            return None
+        try:
+            pcm_bytes = self._record_utterance(
+                wait_for_speech_seconds=(
+                    wait_for_speech_seconds
+                    if wait_for_speech_seconds is not None
+                    else self._config.listen_start_timeout_seconds
+                ),
+                silence_end_seconds=(
+                    silence_end_seconds
+                    if silence_end_seconds is not None
+                    else self._config.silence_end_seconds
+                ),
+                max_seconds=(
+                    max_seconds
+                    if max_seconds is not None
+                    else self._config.listen_max_seconds
+                ),
+                min_speech_seconds=(
+                    min_speech_seconds
+                    if min_speech_seconds is not None
+                    else self._config.listen_min_speech_seconds
+                ),
+            )
 
-        session = self._manager.get_session(session_id)
-        session.metadata["audio_bytes"] = self._wrap_pcm_as_wav(pcm_bytes)
+            if pcm_bytes is None:
+                return None
 
-        return self._manager.transcribe(session_id)
+            session = self._manager.get_session(session_id)
+            session.metadata["audio_bytes"] = self._wrap_pcm_as_wav(pcm_bytes)
+            self._report("thinking")
+
+            return self._manager.transcribe(session_id)
+        finally:
+            self._report("idle")
 
     def _record_utterance(
         self,

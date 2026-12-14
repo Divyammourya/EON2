@@ -38,7 +38,7 @@ from src.modules.permissions.manager import PermissionManager
 from src.modules.permissions.models import ConfirmationOutcome, PermissionLevel
 
 from src.modules.memory.service import MemoryService
-from src.modules.tools.utility import clock, lists, reminders
+from src.modules.tools.utility import clock, lists, power, reminders
 
 class ConversationManager:
 
@@ -316,6 +316,7 @@ class ConversationManager:
         # email" would read the inbox instead.
         if (
             clock.is_command(text)
+            or power.is_command(text)
             or reminders.is_command(text)
             or lists.parse_command(text)
         ):

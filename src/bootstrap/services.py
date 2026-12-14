@@ -70,7 +70,9 @@ from src.modules.tools.media.music import MusicTool
 from src.modules.tools.registry import ToolRegistry
 from src.modules.tools.utility.lists import DEFAULT_LISTS_PATH, ListStore
 from src.modules.tools.utility.skills import LocalSkills
+from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
+from src.ui.hologram.battery import read_battery
 from src.modules.tools.launcher.tool import LauncherTool
 from src.modules.tools.system.vscode import VSCodeTool
 from src.modules.tools.system.browser import BrowserTool
@@ -198,6 +200,17 @@ def register_services(
 
     # Shared: the skill switches the clock on, the hologram draws it.
     clock_display = ClockDisplay()
+    body_feed = BodyFeed()
+
+    def show_weather(readings) -> None:
+        body_feed.put(
+            lambda body: body.set_weather(
+                f"{readings.temperature_c:.0f}\u00b0",
+                readings.description.removeprefix("a "),
+                alert=readings.is_wet,
+                seconds=30.0,
+            )
+        )
 
     brain = Brain(
         identity=identity,
@@ -209,6 +222,8 @@ def register_services(
             store=ListStore(skills_lists_path),
             enabled=skills_enabled,
             clock_display=clock_display,
+            battery_reader=read_battery,
+            body_feed=body_feed,
         ),
         max_history_messages=memory_max_messages,
         keep_recent_messages=memory_keep_recent,
@@ -358,7 +373,7 @@ def register_services(
         )
 
     tools.register(
-        WeatherTool(**weather_tool_kwargs)
+        WeatherTool(**weather_tool_kwargs, on_readings=show_weather)
     )
 
     integrations_config = IntegrationsConfig.from_env(
@@ -670,6 +685,7 @@ def register_services(
     hologram_service = DesktopCompanionService(
         config=hologram_config,
         clock_display=clock_display,
+        body_feed=body_feed,
     )
 
     reflection = ReflectionManager(memory=memory_service)

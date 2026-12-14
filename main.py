@@ -149,8 +149,7 @@ def stream_conversation_reply(
         )
         watcher.start()
 
-    if voice_available:
-        app.hologram.set_speaking(True)
+    app.hologram.set_expression("thinking")
 
     try:
         for sentence in iter_sentences(app.conversation.ask_stream(user_message)):
@@ -158,6 +157,8 @@ def stream_conversation_reply(
 
             if not voice_available:
                 continue
+
+            app.hologram.set_speaking(True)
 
             try:
                 sentence_language = detect_reply_language(sentence) or reply_language_code
@@ -172,8 +173,8 @@ def stream_conversation_reply(
                 # after the user deliberately interrupted it.
                 break
     finally:
-        if voice_available:
-            app.hologram.set_speaking(False)
+        # Also returns the face to idle when nothing was spoken.
+        app.hologram.set_speaking(False)
         stop_event.set()
         print()
 
@@ -281,6 +282,7 @@ def _run_console(app) -> None:
         session = app.voice.start_session()
         voice_session_id = session.session_id
         voice_available = True
+        app.voice.set_activity_listener(app.hologram.set_expression)
     except Exception as exc:
         print(f"[voice unavailable, continuing in text-only mode: {exc}]")
 

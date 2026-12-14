@@ -35,6 +35,7 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal, S
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QRadialGradient, QRegion
 from PySide6.QtWidgets import QWidget
 
+from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
 from src.ui.hologram.config import HologramConfig, HologramSize
 from src.ui.hologram.theme import HologramPalette, get_palette
@@ -104,8 +105,11 @@ class HologramOverlay(QWidget):
         config: HologramConfig,
         parent: QWidget | None = None,
         clock_display: ClockDisplay | None = None,
+        body_feed: BodyFeed | None = None,
     ) -> None:
         super().__init__(parent)
+
+        self._body_feed = body_feed
 
         self._clock_display = clock_display
 
@@ -349,6 +353,9 @@ class HologramOverlay(QWidget):
         self._highlight_angle = (self._highlight_angle - 0.5 * speed * rate_multiplier) % 360.0
         self._wave_phase = (self._wave_phase + 0.012 * speed) % 1.0
 
+        if self._body_feed is not None:
+            self._body_feed.apply_to(self._face.body)
+
         self._face.advance(
             1.0 / max(1, self._config.fps),
             self._speaking,
@@ -399,6 +406,7 @@ class HologramOverlay(QWidget):
             self._reminder_text,
             seconds_left,
             clock_text=self._clock_display.text() if self._clock_display else "",
+            clock_revision=self._clock_display.revision if self._clock_display else 0,
         )
 
         painter.end()

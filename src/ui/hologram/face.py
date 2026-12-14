@@ -42,9 +42,8 @@ from enum import Enum
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QRadialGradient
 
-from src.ui.hologram.theme import HologramPalette
-
 from src.ui.hologram.body import Activity, BodyDisplay, HologramBody
+from src.ui.hologram.theme import HologramPalette
 
 
 class FaceExpression(str, Enum):
@@ -147,7 +146,7 @@ class HologramFace:
         self._expression = FaceExpression.IDLE
 
         self._body = HologramBody()
-
+        self._clock_revision = 0
 
         self._speaking = False
         self._blink = 0.0
@@ -224,11 +223,24 @@ class HologramFace:
         self._advance_blink(dt)
         self._advance_bars(dt, speaking, activity)
 
+        self._body.set_activity(self._activity_now(speaking))
         self._body.advance(dt)
-
 
         self._hover += (self._hover_target - self._hover) * min(1.0, dt * 9.0)
         self._drift_phase = (self._drift_phase + dt * 0.35) % math.tau
+
+    def _activity_now(self, speaking: bool) -> Activity:
+        """The panel's movement, matching what the eyes are doing."""
+        if speaking:
+            return Activity.SPEAKING
+
+        if self._expression is FaceExpression.LISTENING:
+            return Activity.LISTENING
+
+        if self._expression is FaceExpression.THINKING:
+            return Activity.THINKING
+
+        return Activity.NONE
 
     def _advance_blink(self, dt: float) -> None:
         if self._blink_running:
@@ -281,6 +293,7 @@ class HologramFace:
         reminder_text: str = "",
         reminder_seconds: float | None = None,
         clock_text: str = "",
+        clock_revision: int = 0,
     ) -> None:
         """Draws the robot, centred on ``center``.
 
@@ -294,14 +307,18 @@ class HologramFace:
             reminder_text: Message for a pending reminder, if any.
             reminder_seconds: Seconds until it fires, or ``None``.
             clock_text: The time to show on the body, or empty for none.
+            clock_revision: Goes up each time the time is asked for.
         """
+        self._body.set_clock(clock_text, fresh=clock_revision != self._clock_revision)
+        self._clock_revision = clock_revision
+
         self._paint_glow(painter, center, radius, palette)
 
         head_w = radius * 1.42
         head_h = radius * 0.94
         head_center = QPointF(center.x(), center.y() - radius * 0.16)
 
-        self._paint_torso(painter, center, radius, palette, head_h, clock_text)
+        self._paint_torso(painter, center, radius, palette, head_h)
         self._paint_head(painter, head_center, head_w, head_h, palette)
         self._paint_screen(
             painter,
@@ -351,7 +368,6 @@ class HologramFace:
         radius: float,
         palette: HologramPalette,
         head_h: float,
-        clock_text: str = "",
     ) -> None:
         """A simple body under the head, with the status panel on it."""
         body_w = radius * 0.92
@@ -369,44 +385,16 @@ class HologramFace:
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(body_rect, radius * 0.16, radius * 0.16)
 
-        if clock_text:
-            self._body.set_date(clock_text)
+        if self._body.current is not BodyDisplay.EMPTY:
+            self._body.paint(painter, body_rect, palette, self._brightness())
+            return
 
-        self._body.paint(painter, body_rect, palette, self._brightness())
-
-
-    def _paint_clock(
-        self,
-        painter: QPainter,
-        body: QRectF,
-        palette: HologramPalette,
-        text: str,
-    ) -> None:
-        """The time, on a dark panel so it reads over any wallpaper."""
-        glass = QColor(palette.glow).darker(320)
-        glass.setAlphaF(min(1.0, 0.85 * self._brightness()))
+        # Nothing to report: the plain chest light.
+        light = QColor(palette.particle)
+        light.setAlphaF(min(1.0, 0.85 * self._brightness() * self._shape.glow))
         painter.setPen(Qt.NoPen)
-        painter.setBrush(glass)
-        inset = body.height() * 0.10
-        panel = body.adjusted(inset, inset, -inset, -inset)
-        painter.drawRoundedRect(panel, inset * 1.5, inset * 1.5)
-
-        font = painter.font()
-        font.setBold(True)
-        font.setPixelSize(max(8, int(panel.height() * 0.52)))
-        painter.setFont(font)
-
-        # Shrink to fit: "12:00 PM" is wider than "1:11 AM".
-        width = painter.fontMetrics().horizontalAdvance(text)
-
-        if width > panel.width() * 0.90:
-            font.setPixelSize(max(8, int(font.pixelSize() * panel.width() * 0.90 / width)))
-            painter.setFont(font)
-
-        colour = QColor(palette.particle)
-        colour.setAlphaF(min(1.0, 0.95 * self._brightness()))
-        painter.setPen(QPen(colour))
-        painter.drawText(panel, Qt.AlignCenter, text)
+        painter.setBrush(light)
+        painter.drawEllipse(body_rect.center(), radius * 0.055, radius * 0.055)
 
     def _paint_head(
         self,

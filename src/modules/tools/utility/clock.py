@@ -61,12 +61,16 @@ class ClockDisplay:
         self._monotonic = monotonic
         self._until = 0.0
         self._kept = False
+        #: Goes up each time the time is asked for.
+        self.revision = 0
 
     def show(self, seconds: float = SHOW_SECONDS) -> None:
         self._until = self._monotonic() + seconds
+        self.revision += 1
 
     def keep(self) -> None:
         self._kept = True
+        self.revision += 1
 
     def hide(self) -> None:
         self._kept = False

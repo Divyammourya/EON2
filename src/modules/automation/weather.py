@@ -14,6 +14,7 @@ package is needed for this tool.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -173,6 +174,7 @@ class WeatherTool(Tool):
         location_cache_path: str | Path = "data/location.json",
         location_cache_hours: float = 24.0,
         location_resolver: LocationResolver | None = None,
+        on_readings: Callable[[WeatherReadings], None] | None = None,
     ) -> None:
         """Builds the tool.
 
@@ -190,6 +192,8 @@ class WeatherTool(Tool):
                 between runs.
             location_cache_hours: How long a detection stays fresh.
             location_resolver: An injected resolver, used by tests.
+            on_readings: Told the readings behind each answered question,
+                so they can also be shown on screen.
         """
         self._default_location_name = default_location_name
         self._default_latitude = default_latitude
@@ -198,6 +202,7 @@ class WeatherTool(Tool):
         self._location_cache_path = Path(location_cache_path)
         self._location_cache_hours = location_cache_hours
         self._location_resolver = location_resolver
+        self._on_readings = on_readings
         self._resolved_default: Location | None = None
 
     @property
@@ -225,6 +230,9 @@ class WeatherTool(Tool):
                     f"(check your internet connection). Error: {error}"
                 ),
             )
+
+        if self._on_readings is not None:
+            self._on_readings(readings)
 
         message = (
             f"It's currently {readings.temperature_c:.0f}°C and "

@@ -9,7 +9,9 @@ from __future__ import annotations
 import signal
 
 from src.core.logger import get_logger
+from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
+from src.ui.hologram.battery import BatteryWatcher
 from src.ui.hologram.config import HologramConfig
 
 logger = get_logger("Hologram")
@@ -60,8 +62,11 @@ class DesktopCompanionService:
         self,
         config: HologramConfig,
         clock_display: ClockDisplay | None = None,
+        body_feed: BodyFeed | None = None,
     ) -> None:
         self._config = config
+        self._body_feed = body_feed
+        self._battery_watcher: BatteryWatcher | None = None
         self._clock_display = clock_display
         self._app = None
         self._overlay = None
@@ -114,9 +119,15 @@ class DesktopCompanionService:
             self._app.setQuitOnLastWindowClosed(False)
 
             self._overlay = HologramOverlay(
-                self._config, clock_display=self._clock_display
+                self._config,
+                clock_display=self._clock_display,
+                body_feed=self._body_feed,
             )
             self._overlay.show()
+
+            if self._body_feed is not None:
+                self._battery_watcher = BatteryWatcher(self._on_battery)
+                self._battery_watcher.start()
 
             logger.info(
                 "Hologram overlay started (%s, %s theme).",
@@ -207,6 +218,10 @@ class DesktopCompanionService:
         currently blocking on the thread that called ``start()``, this
         is what makes it return.
         """
+        if self._battery_watcher is not None:
+            self._battery_watcher.stop()
+            self._battery_watcher = None
+
         app = self._app
 
         if app is None:
@@ -240,6 +255,14 @@ class DesktopCompanionService:
     # of the widget was just deleted; the emit is simply dropped rather
     # than raised, since "stop was requested a moment before this
     # update" isn't a caller error.
+
+    def _on_battery(self, reading: tuple[int, bool] | None) -> None:
+        """Keeps a warning on the panel only while the battery is low."""
+        if reading is not None and reading[0] < 20 and not reading[1]:
+            percent = reading[0]
+            self._body_feed.put(lambda body: body.set_battery(percent))
+        else:
+            self._body_feed.put(lambda body: body.clear_battery())
 
     def set_theme(self, theme: str) -> None:
         self._safe_emit(lambda overlay: overlay.themeChanged.emit(theme))

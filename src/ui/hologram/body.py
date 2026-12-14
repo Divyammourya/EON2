@@ -11,11 +11,12 @@ Six independent setters that each try to draw would fight over a
 rectangle about 90 by 60 pixels. So there is a single panel, a single
 current status, and an explicit priority when more than one is live:
 
-    timer > weather > battery > result > count > date > activity
+    listening/thinking > timer > what was last asked for >
+    low-battery warning > speaking
 
-A countdown always wins (it is about to do something), then a warning
-(battery), then whatever was just asked for, then ambient decoration.
-That ordering is the whole design; the drawing is straightforward.
+Listening and thinking are brief and tell you EON heard you, so they win.
+Among answers (weather, result, count, date, battery) the newest wins.
+Speaking ranks last so an answer stays up while EON reads it out.
 
 Why things expire
 -----------------
@@ -67,19 +68,6 @@ class Activity(str, Enum):
     SPEAKING = "speaking"
 
 
-#: Priority when more than one status is live. Lower wins.
-_PRIORITY: dict[BodyDisplay, int] = {
-    BodyDisplay.TIMER: 0,
-    BodyDisplay.BATTERY: 1,
-    BodyDisplay.WEATHER: 2,
-    BodyDisplay.RESULT: 3,
-    BodyDisplay.COUNT: 4,
-    BodyDisplay.DATE: 5,
-    BodyDisplay.ACTIVITY: 6,
-    BodyDisplay.EMPTY: 9,
-}
-
-
 @dataclass
 class _Entry:
     """One live status: what to draw, and when it goes stale."""
@@ -93,6 +81,22 @@ class _Entry:
     expires_in: float | None = None
     #: Extra state the drawing needs (charging, alert, activity kind).
     flag: str = ""
+    #: When it was set, relative to the others; newer is larger.
+    stamp: int = 0
+
+
+def _rank(entry: _Entry) -> tuple[int, int]:
+    """Sort key for what to draw: the smallest wins."""
+    if entry.kind is BodyDisplay.ACTIVITY:
+        level = 4 if entry.headline == Activity.SPEAKING.value else 0
+    elif entry.kind is BodyDisplay.TIMER:
+        level = 1
+    elif entry.kind is BodyDisplay.BATTERY and entry.expires_in is None:
+        level = 3  # the standing low-battery warning
+    else:
+        level = 2
+
+    return level, -entry.stamp
 
 
 @dataclass
@@ -108,6 +112,12 @@ class HologramBody:
     _entries: dict[BodyDisplay, _Entry] = field(default_factory=dict)
     _clock: float = 0.0
     _fade: float = 0.0
+    _stamp: int = 0
+
+    def _store(self, entry: _Entry) -> None:
+        self._stamp += 1
+        entry.stamp = self._stamp
+        self._entries[entry.kind] = entry
 
     # ---- setting -----------------------------------------------------
 
@@ -127,9 +137,9 @@ class HologramBody:
             alert: Draw it in the warning colour (rain, a storm).
             seconds: How long it stays. A reading goes stale.
         """
-        self._entries[BodyDisplay.WEATHER] = _Entry(
+        self._store(_Entry(
             BodyDisplay.WEATHER, headline, detail, 0.0, seconds, "alert" if alert else ""
-        )
+        ))
 
     def set_timer(self, seconds_left: float, total_seconds: float) -> None:
         """Shows a countdown with a bar that shrinks as it runs down.
@@ -140,29 +150,35 @@ class HologramBody:
                 Zero or less is treated as "unknown", drawing a full bar.
         """
         fraction = 1.0 if total_seconds <= 0 else max(0.0, min(1.0, seconds_left / total_seconds))
-        self._entries[BodyDisplay.TIMER] = _Entry(
+        self._store(_Entry(
             BodyDisplay.TIMER, _clock_text(seconds_left), "", fraction, None
-        )
+        ))
 
     def clear_timer(self) -> None:
         """Removes the countdown, e.g. when it fires."""
         self._entries.pop(BodyDisplay.TIMER, None)
 
-    def set_battery(self, percent: int, *, charging: bool = False) -> None:
+    def set_battery(
+        self,
+        percent: int,
+        *,
+        charging: bool = False,
+        seconds: float | None = None,
+    ) -> None:
         """Shows the battery level, in the warning colour when low.
 
         Low is under 20 percent, which is the threshold people actually
         notice — anything higher is a number nobody needs to see.
         """
         level = max(0, min(100, int(percent)))
-        self._entries[BodyDisplay.BATTERY] = _Entry(
+        self._store(_Entry(
             BodyDisplay.BATTERY,
             f"{level}%",
             "",
             level / 100.0,
-            None,
+            seconds,
             "charging" if charging else ("low" if level < 20 else ""),
-        )
+        ))
 
     def clear_battery(self) -> None:
         """Removes the battery readout, e.g. on a desktop with no battery."""
@@ -170,21 +186,37 @@ class HologramBody:
 
     def set_count(self, value: str, label: str = "", *, seconds: float = 300.0) -> None:
         """Shows a small count, e.g. ``("3", "tasks")``."""
-        self._entries[BodyDisplay.COUNT] = _Entry(
+        self._store(_Entry(
             BodyDisplay.COUNT, value, label, 0.0, seconds
-        )
+        ))
 
     def set_result(self, text: str, *, seconds: float = 300.0) -> None:
         """Shows a short answer, e.g. ``("= 450")``."""
-        self._entries[BodyDisplay.RESULT] = _Entry(
+        self._store(_Entry(
             BodyDisplay.RESULT, text, "", 0.0, seconds
-        )
+        ))
 
     def set_date(self, text: str, *, seconds: float = 300.0) -> None:
         """Shows a date or time string, e.g. ``("Mon 14 Dec")``."""
-        self._entries[BodyDisplay.DATE] = _Entry(
+        self._store(_Entry(
             BodyDisplay.DATE, text, "", 0.0, seconds
-        )
+        ))
+
+    def set_clock(self, text: str, *, fresh: bool = False) -> None:
+        """Shows the time while ``text`` is non-empty.
+
+        Args:
+            text: The time, or empty to take it off the panel.
+            fresh: The time was just asked for, so it outranks older answers.
+        """
+        entry = self._entries.get(BodyDisplay.DATE)
+
+        if not text:
+            self._entries.pop(BodyDisplay.DATE, None)
+        elif entry is None or fresh:
+            self._store(_Entry(BodyDisplay.DATE, text))
+        else:
+            entry.headline = text
 
     def set_activity(self, activity: Activity | str) -> None:
         """Sets the ambient movement shown when nothing more specific is.
@@ -201,9 +233,10 @@ class HologramBody:
             self._entries.pop(BodyDisplay.ACTIVITY, None)
             return
 
-        self._entries[BodyDisplay.ACTIVITY] = _Entry(
-            BodyDisplay.ACTIVITY, resolved.value, "", 0.0, None
-        )
+        entry = self._entries.get(BodyDisplay.ACTIVITY)
+
+        if entry is None or entry.headline != resolved.value:
+            self._store(_Entry(BodyDisplay.ACTIVITY, resolved.value))
 
     def clear(self) -> None:
         """Removes everything."""
@@ -217,7 +250,7 @@ class HologramBody:
         if not self._entries:
             return BodyDisplay.EMPTY
 
-        return min(self._entries.values(), key=lambda e: _PRIORITY[e.kind]).kind
+        return min(self._entries.values(), key=_rank).kind
 
     def advance(self, dt: float) -> None:
         """Steps timers and expiry forward by ``dt`` seconds."""
@@ -494,6 +527,12 @@ class HologramBody:
             small.setBold(False)
             small.setPixelSize(max(7, int(panel.height() * 0.17)))
             painter.setFont(small)
+            width = painter.fontMetrics().horizontalAdvance(entry.detail)
+
+            if width > panel.width() * 0.94:
+                small.setPixelSize(max(6, int(small.pixelSize() * panel.width() * 0.94 / width)))
+                painter.setFont(small)
+
             painter.setPen(QPen(self._ink(palette, brightness * 0.7, alert=alert)))
             painter.drawText(
                 QRectF(panel.left(), panel.bottom() - panel.height() * 0.30,
