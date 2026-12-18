@@ -11,8 +11,8 @@ Six independent setters that each try to draw would fight over a
 rectangle about 90 by 60 pixels. So there is a single panel, a single
 current status, and an explicit priority when more than one is live:
 
-    listening/thinking > timer > what was last asked for >
-    low-battery warning > speaking
+    listening/thinking > what was just asked for > timer >
+    kept clock and low-battery warning > speaking
 
 Listening and thinking are brief and tell you EON heard you, so they win.
 Among answers (weather, result, count, date, battery) the newest wins.
@@ -91,11 +91,13 @@ def _rank(entry: _Entry) -> tuple[int, int]:
     if entry.kind is BodyDisplay.ACTIVITY:
         level = 4 if entry.headline == Activity.SPEAKING.value else 0
     elif entry.kind is BodyDisplay.TIMER:
-        level = 1
-    elif entry.kind is BodyDisplay.BATTERY and entry.expires_in is None:
-        level = 3  # the standing low-battery warning
-    else:
         level = 2
+    elif (entry.kind is BodyDisplay.BATTERY and entry.expires_in is None) or (
+        entry.flag == "kept"
+    ):
+        level = 3  # left up in the background
+    else:
+        level = 1
 
     return level, -entry.stamp
 
@@ -203,12 +205,13 @@ class HologramBody:
             BodyDisplay.DATE, text, "", 0.0, seconds
         ))
 
-    def set_clock(self, text: str, *, fresh: bool = False) -> None:
+    def set_clock(self, text: str, *, fresh: bool = False, kept: bool = False) -> None:
         """Shows the time while ``text`` is non-empty.
 
         Args:
             text: The time, or empty to take it off the panel.
             fresh: The time was just asked for, so it outranks older answers.
+            kept: It is only being left up, so it gives way to a timer.
         """
         entry = self._entries.get(BodyDisplay.CLOCK)
 
@@ -218,6 +221,9 @@ class HologramBody:
             self._store(_Entry(BodyDisplay.CLOCK, text))
         else:
             entry.headline = text
+
+        if text:
+            self._entries[BodyDisplay.CLOCK].flag = "kept" if kept else ""
 
     def set_activity(self, activity: Activity | str) -> None:
         """Sets the ambient movement shown when nothing more specific is.

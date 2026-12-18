@@ -11,6 +11,7 @@ import signal
 from src.core.logger import get_logger
 from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
+from src.modules.tools.utility.timers import TimerDisplay
 from src.ui.hologram.battery import BatteryWatcher
 from src.ui.hologram.config import HologramConfig
 
@@ -63,9 +64,11 @@ class DesktopCompanionService:
         config: HologramConfig,
         clock_display: ClockDisplay | None = None,
         body_feed: BodyFeed | None = None,
+        timer_display: TimerDisplay | None = None,
     ) -> None:
         self._config = config
         self._body_feed = body_feed
+        self._timer_display = timer_display
         self._battery_watcher: BatteryWatcher | None = None
         self._clock_display = clock_display
         self._app = None
@@ -122,6 +125,7 @@ class DesktopCompanionService:
                 self._config,
                 clock_display=self._clock_display,
                 body_feed=self._body_feed,
+                timer_display=self._timer_display,
             )
             self._overlay.show()
 

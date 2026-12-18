@@ -294,6 +294,7 @@ class HologramFace:
         reminder_seconds: float | None = None,
         clock_text: str = "",
         clock_revision: int = 0,
+        clock_kept: bool = False,
     ) -> None:
         """Draws the robot, centred on ``center``.
 
@@ -308,8 +309,13 @@ class HologramFace:
             reminder_seconds: Seconds until it fires, or ``None``.
             clock_text: The time to show on the body, or empty for none.
             clock_revision: Goes up each time the time is asked for.
+            clock_kept: The time is only being left up.
         """
-        self._body.set_clock(clock_text, fresh=clock_revision != self._clock_revision)
+        self._body.set_clock(
+            clock_text,
+            fresh=clock_revision != self._clock_revision,
+            kept=clock_kept,
+        )
         self._clock_revision = clock_revision
 
         self._paint_glow(painter, center, radius, palette)

@@ -29,7 +29,7 @@ class ProactiveServiceConfig:
     """
 
     enabled: bool = True
-    check_interval_seconds: float = 15.0
+    check_interval_seconds: float = 1.0
     idle_checkin_minutes: float | None = 10.0
     idle_checkin_message: str = (
         "Just checking in, sir. Let me know if there's anything you need."

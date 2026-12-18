@@ -72,6 +72,7 @@ from src.modules.tools.utility.lists import DEFAULT_LISTS_PATH, ListStore
 from src.modules.tools.utility.skills import LocalSkills
 from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
+from src.modules.tools.utility.timers import TimerDisplay
 from src.ui.hologram.battery import read_battery
 from src.modules.tools.launcher.tool import LauncherTool
 from src.modules.tools.system.vscode import VSCodeTool
@@ -201,6 +202,7 @@ def register_services(
     # Shared: the skill switches the clock on, the hologram draws it.
     clock_display = ClockDisplay()
     body_feed = BodyFeed()
+    timer_display = TimerDisplay()
 
     def show_weather(readings) -> None:
         body_feed.put(
@@ -224,6 +226,7 @@ def register_services(
             clock_display=clock_display,
             battery_reader=read_battery,
             body_feed=body_feed,
+            timer_display=timer_display,
         ),
         max_history_messages=memory_max_messages,
         keep_recent_messages=memory_keep_recent,
@@ -686,6 +689,7 @@ def register_services(
         config=hologram_config,
         clock_display=clock_display,
         body_feed=body_feed,
+        timer_display=timer_display,
     )
 
     reflection = ReflectionManager(memory=memory_service)
