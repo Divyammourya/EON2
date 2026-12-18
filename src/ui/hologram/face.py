@@ -140,6 +140,9 @@ class HologramFace:
     #: How many level bars the speaking meter shows.
     _BAR_COUNT = 5
 
+    #: How long the eyes keep following after the pointer stops.
+    _POINTER_HOLD_SECONDS = 2.0
+
     def __init__(self, seed: int | None = None) -> None:
         self._random = random.Random(seed)
 
@@ -156,6 +159,9 @@ class HologramFace:
         self._drift_phase = self._random.uniform(0.0, math.tau)
         self._pointer_x = 0.0
         self._pointer_y = 0.0
+        self._pointer_target_x = 0.0
+        self._pointer_target_y = 0.0
+        self._pointer_hold = 0.0
         self._mouth_phase = 0.0
         self._hover = 0.0
         self._hover_target = 0.0
@@ -219,8 +225,25 @@ class HologramFace:
             x: -1 is the far left of the window, +1 the far right.
             y: -1 is the top, +1 the bottom.
         """
-        self._pointer_x += (max(-1.0, min(1.0, x)) - self._pointer_x) * 0.22
-        self._pointer_y += (max(-1.0, min(1.0, y)) - self._pointer_y) * 0.22
+        target_x = max(-1.0, min(1.0, x))
+        target_y = max(-1.0, min(1.0, y))
+
+        # Only movement re-arms the gaze. A cursor parked on the
+        # screen is not something to stare at, and eyes locked on a
+        # still pointer read as a tracking device rather than a face.
+        #
+        # A threshold, not equality: these are floats derived from
+        # pixel positions, so sub-pixel wobble would otherwise count
+        # as movement and keep the eyes locked on forever.
+        if (
+            abs(target_x - self._pointer_target_x)
+            + abs(target_y - self._pointer_target_y)
+            > 0.01
+        ):
+            self._pointer_hold = self._POINTER_HOLD_SECONDS
+
+        self._pointer_target_x = target_x
+        self._pointer_target_y = target_y
 
     def advance(self, dt: float, speaking: bool, activity: float) -> None:
         """Steps the animation forward by ``dt`` seconds.
@@ -235,6 +258,23 @@ class HologramFace:
         dt = max(0.0, min(dt, 0.25))
 
         self._speaking = speaking
+
+        # Follow the pointer while it is moving; look forward again once
+        # it has been still for a couple of seconds. The easing lives here
+        # rather than in set_pointer so it is frame-rate independent —
+        # set_pointer is called once per tick, and the tick rate is
+        # configurable.
+        if self._pointer_hold > 0.0:
+            self._pointer_hold -= dt
+            self._pointer_x += (
+                self._pointer_target_x - self._pointer_x
+            ) * min(1.0, dt * 13.0)
+            self._pointer_y += (
+                self._pointer_target_y - self._pointer_y
+            ) * min(1.0, dt * 13.0)
+        else:
+            self._pointer_x += (0.0 - self._pointer_x) * min(1.0, dt * 3.0)
+            self._pointer_y += (0.0 - self._pointer_y) * min(1.0, dt * 3.0)
 
         self._advance_blink(dt)
         self._advance_bars(dt, speaking, activity)
