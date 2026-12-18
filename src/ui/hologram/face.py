@@ -143,6 +143,18 @@ class HologramFace:
     #: How long the eyes keep following after the pointer stops.
     _POINTER_HOLD_SECONDS = 2.0
 
+    #: Range between idle behaviours, in seconds. Long enough that the
+    #: robot is mostly still, short enough that a pattern never forms.
+    _IDLE_MIN_WAIT = 30.0
+    _IDLE_MAX_WAIT = 60.0
+
+    #: How long the eyes take to open on start and close on shutdown.
+    _WAKE_SECONDS = 1.1
+    _SLEEP_SECONDS = 0.8
+
+    #: How long an outcome expression holds before reverting.
+    _OUTCOME_SECONDS = 1.6
+
     def __init__(self, seed: int | None = None) -> None:
         self._random = random.Random(seed)
 
@@ -162,6 +174,17 @@ class HologramFace:
         self._pointer_target_x = 0.0
         self._pointer_target_y = 0.0
         self._pointer_hold = 0.0
+
+        self._idle_wait = self._random.uniform(self._IDLE_MIN_WAIT, self._IDLE_MAX_WAIT)
+        self._idle_kind = ""
+        self._idle_left = 0.0
+        self._idle_glance = 0.0
+
+        self._awake = 0.0
+        self._sleeping = False
+
+        self._outcome = ""
+        self._outcome_left = 0.0
         self._mouth_phase = 0.0
         self._hover = 0.0
         self._hover_target = 0.0
@@ -189,6 +212,14 @@ class HologramFace:
         """
         if self._speaking:
             return _SHAPES[FaceExpression.SPEAKING]
+
+        # An outcome outranks hover: a pointer drifting over the robot
+        # should not hide the fact that the thing it just tried failed.
+        if self._outcome == "success":
+            return _SHAPES[FaceExpression.HAPPY]
+
+        if self._outcome == "failure":
+            return _SHAPES[FaceExpression.SAD]
 
         if self._hover > 0.5:
             return _SHAPES[FaceExpression.CURIOUS]
@@ -245,6 +276,24 @@ class HologramFace:
         self._pointer_target_x = target_x
         self._pointer_target_y = target_y
 
+    def wake(self) -> None:
+        """Opens the eyes from closed. Called when the overlay appears."""
+        self._sleeping = False
+        self._awake = 0.0
+
+    def sleep(self) -> None:
+        """Closes the eyes. Called when EON is shutting down."""
+        self._sleeping = True
+
+    def set_outcome(self, outcome: str) -> None:
+        """Flashes a reaction to what just happened.
+
+        Args:
+            outcome: ``"success"`` or ``"failure"``; anything else clears.
+        """
+        self._outcome = outcome if outcome in {"success", "failure"} else ""
+        self._outcome_left = self._OUTCOME_SECONDS if self._outcome else 0.0
+
     def advance(self, dt: float, speaking: bool, activity: float) -> None:
         """Steps the animation forward by ``dt`` seconds.
 
@@ -258,6 +307,21 @@ class HologramFace:
         dt = max(0.0, min(dt, 0.25))
 
         self._speaking = speaking
+
+        # Wake and sleep are one number: how open the eyes are. Sleeping
+        # runs it down, waking runs it up, and paint multiplies the eye
+        # height by it — so the eyes close rather than vanishing.
+        target = 0.0 if self._sleeping else 1.0
+        rate = dt / max(0.01, self._SLEEP_SECONDS if self._sleeping else self._WAKE_SECONDS)
+        self._awake += max(-rate, min(rate, target - self._awake))
+
+        if self._outcome_left > 0.0:
+            self._outcome_left -= dt
+
+            if self._outcome_left <= 0.0:
+                self._outcome = ""
+
+        self._advance_idle(dt)
 
         # Follow the pointer while it is moving; look forward again once
         # it has been still for a couple of seconds. The easing lives here
@@ -297,6 +361,40 @@ class HologramFace:
             return Activity.THINKING
 
         return Activity.NONE
+
+    def _advance_idle(self, dt: float) -> None:
+        """Runs the occasional unscripted behaviour.
+
+        A loop with three fixed states is learned in about a minute. This
+        adds nothing new to the vocabulary — a glance, a double blink, an
+        antenna twitch — but choosing *when* at random is what stops the
+        eye finding the pattern.
+        """
+        if self._idle_left > 0.0:
+            self._idle_left -= dt
+
+            if self._idle_left <= 0.0:
+                self._idle_kind = ""
+                self._idle_glance = 0.0
+
+            return
+
+        self._idle_wait -= dt
+
+        if self._idle_wait > 0.0:
+            return
+
+        self._idle_wait = self._random.uniform(self._IDLE_MIN_WAIT, self._IDLE_MAX_WAIT)
+        self._idle_kind = self._random.choice(("glance", "double_blink", "antenna"))
+
+        if self._idle_kind == "glance":
+            self._idle_glance = self._random.choice((-0.85, 0.85))
+            self._idle_left = 0.9
+        elif self._idle_kind == "double_blink":
+            self._idle_left = 0.45
+            self._blink_wait = 0.0
+        else:
+            self._idle_left = 0.5
 
     def _advance_blink(self, dt: float) -> None:
         if self._blink_running:
@@ -531,7 +629,7 @@ class HologramFace:
         """Two bright eyes with pupils and catch-lights."""
         eye_w = screen.width() * 0.21
         eye_h_base = screen.height() * 0.46 * self._shape.eye_height
-        eye_h = max(1.5, eye_h_base * (1.0 - 0.88 * self._blink))
+        eye_h = max(0.0, eye_h_base * (1.0 - 0.88 * self._blink) * self._awake)
         gap = screen.width() * 0.13
         eye_y = screen.center().y() - screen.height() * 0.04
 
@@ -539,7 +637,8 @@ class HologramFace:
         # the cursor is still. Both are scaled small — a screen face has
         # no eye sockets, so a large offset reads as a sliding sticker.
         wander = math.sin(self._drift_phase) * 0.30
-        drift = (self._pointer_x * 0.70 + wander) * eye_w * 0.30
+        glance = self._idle_glance if self._idle_kind == "glance" else 0.0
+        drift = (self._pointer_x * 0.70 + glance * 0.55 + wander) * eye_w * 0.30
 
         eye_colour = QColor(palette.particle)
         eye_colour.setAlphaF(min(1.0, 0.95 * self._brightness() * self._shape.glow))
@@ -885,6 +984,12 @@ class HologramFace:
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(colour, max(1.2, head_h * 0.028)))
         painter.drawLine(QPointF(base_x, top), tip)
+
+        # The idle twitch: a quick side-to-side flick of the tip, only
+        # while that idle behaviour is running.
+        if self._idle_kind == "antenna" and self._idle_left > 0.0:
+            wiggle = math.sin(self._idle_left * 42.0) * head_h * 0.05
+            tip = QPointF(tip.x() + wiggle, tip.y())
 
         pulse = 0.5 + 0.5 * math.sin(self._drift_phase * 2.0)
         tip_colour = QColor(palette.particle)
