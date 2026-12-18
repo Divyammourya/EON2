@@ -16,6 +16,19 @@ _VISION_SAY_PATTERN = re.compile(
 )
 
 
+# Whole words, so "train" and "brain" are not rain.
+_RAIN = re.compile(
+    r"\b(?:will it|is it(?: going to| gonna)?|going to|chance of) (?:be )?rain(?:ing|y)?\b"
+    r"|\brain(?:ing)? (?:today|tonight|tomorrow|now|outside)\b"
+    r"|\b(?:need|take|carry) (?:an |my |a )?umbrella\b"
+    r"|\bbaa?rish (?:hogi|ho rahi|hone)"
+)
+
+
+def asks_about_rain(message: str) -> bool:
+    return _RAIN.search(message.lower()) is not None
+
+
 class IntentClassifier:
     """
     Rule-based intent classifier.
@@ -500,7 +513,9 @@ class IntentClassifier:
 
         # Real-time weather/date/time — checked early since it's a
         # narrow, unambiguous signal with no overlap risk.
-        if any(trigger in message for trigger in self.WEATHER_TRIGGERS):
+        if any(trigger in message for trigger in self.WEATHER_TRIGGERS) or asks_about_rain(
+            message
+        ):
             return Intent(IntentType.WEATHER, target=message)
 
         # Music playback — also narrow and unambiguous, and it has to

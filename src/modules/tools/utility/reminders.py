@@ -55,6 +55,10 @@ def is_command(text: str) -> bool:
     return any(pattern.match(text) for pattern in (_REMIND, _SHOW, _CANCEL))
 
 
+def is_cancel(text: str) -> bool:
+    return _CANCEL.match(text) is not None
+
+
 def parse_due(text: str, now: datetime) -> tuple[datetime, str] | None:
     """Splits the part after "remind me" into a time and a message.
 
@@ -122,13 +126,22 @@ class ReminderStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._path.write_text(json.dumps(reminders, indent=2), encoding="utf-8")
 
-    def add(self, message: str, due: datetime) -> None:
+    def add(self, message: str, due: datetime) -> str:
+        """Saves a reminder and returns its id."""
+        reminder_id = uuid.uuid4().hex
+
         with _LOCK:
             self._write(
                 self._read()
-                + [{"id": uuid.uuid4().hex, "message": message,
+                + [{"id": reminder_id, "message": message,
                     "due": due.isoformat(), "delivered": []}]
             )
+
+        return reminder_id
+
+    def remove(self, reminder_id: str | None) -> None:
+        with _LOCK:
+            self._write([r for r in self._read() if r.get("id") != reminder_id])
 
     def pending(self, now: datetime | None = None) -> list[tuple[datetime, str]]:
         """Reminders not yet due, soonest first."""

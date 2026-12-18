@@ -164,6 +164,25 @@ _SELF_REFERENCE = (
 
 
 
+# Questions about the user's own things. A search knows nothing about their
+# battery or their files: asked how much power was left, EON spent a minute
+# reading about batteries before saying it could not tell.
+_OWN_STATE = re.compile(
+    r"\b(?:my|this)\s+(?:\w+\s+)?(?:battery|laptop|pc|computer|system|screen|wi-?fi|"
+    r"ram|disk|storage|files?|folders?|downloads|desktop|list|reminders?|timer|"
+    r"calendar|schedule|notes?|name|emails?|messages?)\b"
+    r"|\b(?:do|did|am|have) i\b"
+    r"|\bbattery\b.*\b(?:left|remaining)\b",
+    re.IGNORECASE,
+)
+# "How do I fix my wifi" is about their machine, but the web can help.
+_WANTS_ADVICE = re.compile(r"^\W*(?:why|how (?:do|can|to|should))\b", re.IGNORECASE)
+
+
+def _about_own_state(text: str) -> bool:
+    return bool(_OWN_STATE.search(text)) and not _WANTS_ADVICE.match(text)
+
+
 # Words that mean "I am asking about now". An encyclopedia cannot answer
 # these: its article intros describe *topics* and carry no date, so a
 # question about something recent gets answered with whatever old event
@@ -573,7 +592,11 @@ class WebSearchClient:
         Returns:
             Passages to ground with, or an empty list.
         """
-        if not self._enabled or not looks_like_knowledge_question(text):
+        if (
+            not self._enabled
+            or _about_own_state(text)
+            or not looks_like_knowledge_question(text)
+        ):
             return []
 
         passages = self.search(build_search_query(text))

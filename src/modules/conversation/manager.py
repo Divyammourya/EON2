@@ -38,7 +38,7 @@ from src.modules.permissions.manager import PermissionManager
 from src.modules.permissions.models import ConfirmationOutcome, PermissionLevel
 
 from src.modules.memory.service import MemoryService
-from src.modules.tools.utility import clock, lists, power, reminders
+from src.modules.tools.utility import clock, lists, power, reminders, timers
 
 class ConversationManager:
 
@@ -296,10 +296,14 @@ class ConversationManager:
             it still maps to a valid ``ActionType``; otherwise, the
             usual ``intent.detect`` → ``router.route`` result.
         """
-        # The clock, date and battery match only a whole, unambiguous
+        # The clock, date, battery and timers match only a whole, unambiguous
         # message, so they win even over a learned phrase: "date" once
         # learned as a weather question must not shadow the date itself.
-        if clock.is_command(text) or power.is_command(text):
+        if (
+            clock.is_command(text)
+            or power.is_command(text)
+            or timers.is_command(text)
+        ):
             return Action(type=ActionType.CHAT, target="")
 
         if self.memory is not None:

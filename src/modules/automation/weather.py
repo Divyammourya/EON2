@@ -212,10 +212,10 @@ class WeatherTool(Tool):
     def execute(self, command: str = "") -> ToolResult:
         text = (command or "").strip().lower()
 
-        wants_time_or_date = any(
-            word in text
-            for word in ("time", "date", "day", "baje", "tareekh", " din ")
-        ) and not any(word in text for word in ("weather", "temperature", "mausam", "tapman"))
+        # Whole words: "is it raining today" is not asking what day it is.
+        wants_time_or_date = bool(
+            re.search(r"\b(?:time|date|day|baje|tareekh|din)\b", text)
+        ) and not re.search(r"weather|temperature|mausam|tapman|rain|barish|umbrella", text)
 
         if wants_time_or_date and "weather" not in text and "temperature" not in text:
             return ToolResult(success=True, message=self._describe_date_time())
@@ -231,8 +231,15 @@ class WeatherTool(Tool):
                 ),
             )
 
-        if self._on_readings is not None:
+        rain = self._rain_line(text) if re.search(r"rain|barish|umbrella", text) else ""
+        tomorrow = "tomorrow" in text
+
+        # Today's reading on the panel would mislead about tomorrow.
+        if self._on_readings is not None and not tomorrow:
             self._on_readings(readings)
+
+        if rain and tomorrow:
+            return ToolResult(success=True, message=rain)
 
         message = (
             f"It's currently {readings.temperature_c:.0f}°C and "
@@ -246,7 +253,41 @@ class WeatherTool(Tool):
         if readings.air_quality_description is not None:
             message += f" Air quality is {readings.air_quality_description}."
 
-        return ToolResult(success=True, message=message)
+        return ToolResult(success=True, message=f"{rain} {message}".strip())
+
+    def _rain_line(self, text: str) -> str:
+        """The chance of rain, or an empty string if it cannot be had."""
+        tomorrow = "tomorrow" in text
+        place = re.sub(r"\b(?:today|tonight|tomorrow)\b", "", text).strip(" ?.!")
+
+        try:
+            latitude, longitude, name = self._resolve_location(place)
+            chance = self._fetch_rain_chance(latitude, longitude)[int(tomorrow)]
+        except Exception:
+            logger.warning("Could not fetch the rain forecast.", exc_info=True)
+            return ""
+
+        if chance is None:
+            return ""
+
+        day = "tomorrow" if tomorrow else "today"
+        return f"There is a {chance:.0f} percent chance of rain {day} in {name}."
+
+    def _fetch_rain_chance(self, latitude: float, longitude: float) -> list:
+        """Highest chance of rain for today and tomorrow."""
+        response = httpx.get(
+            _FORECAST_URL,
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "daily": "precipitation_probability_max",
+                "forecast_days": 2,
+                "timezone": "auto",
+            },
+            timeout=_REQUEST_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        return response.json()["daily"]["precipitation_probability_max"]
 
     def _describe_date_time(self) -> str:
         """Answers a plain date/time question using the local system clock.

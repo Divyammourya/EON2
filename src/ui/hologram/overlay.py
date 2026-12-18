@@ -37,6 +37,7 @@ from PySide6.QtWidgets import QWidget
 
 from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
+from src.modules.tools.utility.timers import TimerDisplay
 from src.ui.hologram.config import HologramConfig, HologramSize
 from src.ui.hologram.theme import HologramPalette, get_palette
 
@@ -106,10 +107,12 @@ class HologramOverlay(QWidget):
         parent: QWidget | None = None,
         clock_display: ClockDisplay | None = None,
         body_feed: BodyFeed | None = None,
+        timer_display: TimerDisplay | None = None,
     ) -> None:
         super().__init__(parent)
 
         self._body_feed = body_feed
+        self._timer_display = timer_display
 
         self._clock_display = clock_display
 
@@ -356,6 +359,14 @@ class HologramOverlay(QWidget):
         if self._body_feed is not None:
             self._body_feed.apply_to(self._face.body)
 
+        if self._timer_display is not None:
+            left = self._timer_display.remaining()
+
+            if left:
+                self._face.body.set_timer(left, self._timer_display.total)
+            else:
+                self._face.body.clear_timer()
+
         self._face.advance(
             1.0 / max(1, self._config.fps),
             self._speaking,
@@ -407,6 +418,7 @@ class HologramOverlay(QWidget):
             seconds_left,
             clock_text=self._clock_display.text() if self._clock_display else "",
             clock_revision=self._clock_display.revision if self._clock_display else 0,
+            clock_kept=bool(self._clock_display) and not self._clock_display.asked,
         )
 
         painter.end()

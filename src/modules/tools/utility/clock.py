@@ -83,11 +83,17 @@ class ClockDisplay:
 
     def keep(self) -> None:
         self._kept = True
-        self.revision += 1
+        # Keeping it starts as a request for it, too.
+        self.show()
 
     def hide(self) -> None:
         self._kept = False
         self._until = 0.0
+
+    @property
+    def asked(self) -> bool:
+        """Whether it was asked for just now, rather than left up."""
+        return self._monotonic() < self._until
 
     def text(self, now: datetime | None = None) -> str:
         """The time to draw, or an empty string when the clock is off."""
