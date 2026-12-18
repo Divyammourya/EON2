@@ -155,6 +155,14 @@ class HologramFace:
     #: How long an outcome expression holds before reverting.
     _OUTCOME_SECONDS = 1.6
 
+    #: Seconds without interaction before the eyes go drowsy.
+    _DROWSY_AFTER = 20 * 60.0
+
+    #: How far the eyes drop while a tool is running, as a fraction of
+    #: the eye height. Enough to read as "looking at its own panel",
+    #: not enough to look like it has fallen asleep.
+    _WORKING_DROP = 0.30
+
     def __init__(self, seed: int | None = None) -> None:
         self._random = random.Random(seed)
 
@@ -185,6 +193,11 @@ class HologramFace:
 
         self._outcome = ""
         self._outcome_left = 0.0
+
+        self._working = False
+        self._working_glance = 0.0
+        self._idle_seconds = 0.0
+        self._drowsy = 0.0
         self._mouth_phase = 0.0
         self._hover = 0.0
         self._hover_target = 0.0
@@ -266,6 +279,8 @@ class HologramFace:
         # A threshold, not equality: these are floats derived from
         # pixel positions, so sub-pixel wobble would otherwise count
         # as movement and keep the eyes locked on forever.
+        self._idle_seconds = 0.0
+
         if (
             abs(target_x - self._pointer_target_x)
             + abs(target_y - self._pointer_target_y)
@@ -293,6 +308,16 @@ class HologramFace:
         """
         self._outcome = outcome if outcome in {"success", "failure"} else ""
         self._outcome_left = self._OUTCOME_SECONDS if self._outcome else 0.0
+
+    def set_working(self, working: bool) -> None:
+        """Notes that a tool is running, so the eyes can look at the panel.
+
+        A robot that stares straight ahead while it works looks idle; one
+        that glances down at its own body looks busy. This is the whole
+        trick, and it costs a single offset on the pupil.
+        """
+        self._working = bool(working)
+        self._idle_seconds = 0.0
 
     def advance(self, dt: float, speaking: bool, activity: float) -> None:
         """Steps the animation forward by ``dt`` seconds.
@@ -322,6 +347,22 @@ class HologramFace:
                 self._outcome = ""
 
         self._advance_idle(dt)
+
+        # Drowsiness is earned by quiet, not guessed from the clock: any
+        # interaction resets the counter, so the eyes only droop after
+        # twenty minutes of genuinely nothing happening.
+        if speaking or self._working:
+            self._idle_seconds = 0.0
+        else:
+            self._idle_seconds += dt
+
+        target_drowsy = 1.0 if self._idle_seconds > self._DROWSY_AFTER else 0.0
+        self._drowsy += (target_drowsy - self._drowsy) * min(1.0, dt * 0.6)
+
+        # The working glance eases in and out rather than snapping, so
+        # the eyes travel to the panel the way a person's would.
+        target_glance = 1.0 if self._working else 0.0
+        self._working_glance += (target_glance - self._working_glance) * min(1.0, dt * 6.0)
 
         # Follow the pointer while it is moving; look forward again once
         # it has been still for a couple of seconds. The easing lives here
@@ -409,7 +450,8 @@ class HologramFace:
 
             return
 
-        self._blink_wait -= dt
+        # Drowsy eyes blink slowly — the same blink, further apart.
+        self._blink_wait -= dt * (1.0 - 0.55 * self._drowsy)
 
         if self._blink_wait <= 0.0:
             self._blink_running = True
@@ -629,7 +671,11 @@ class HologramFace:
         """Two bright eyes with pupils and catch-lights."""
         eye_w = screen.width() * 0.21
         eye_h_base = screen.height() * 0.46 * self._shape.eye_height
-        eye_h = max(0.0, eye_h_base * (1.0 - 0.88 * self._blink) * self._awake)
+        drowsy_scale = 1.0 - 0.45 * self._drowsy
+        eye_h = max(
+            0.0,
+            eye_h_base * (1.0 - 0.88 * self._blink) * self._awake * drowsy_scale,
+        )
         gap = screen.width() * 0.13
         eye_y = screen.center().y() - screen.height() * 0.04
 
@@ -723,7 +769,11 @@ class HologramFace:
 
         pupil_w = eye_w * 0.42
         pupil_h = min(eye_h * 0.80, pupil_w * 1.25)
-        look_y = eye_h * 0.06 + self._pointer_y * eye_h * 0.16
+        look_y = (
+            eye_h * 0.06
+            + self._pointer_y * eye_h * 0.16
+            + eye_h * self._WORKING_DROP * self._working_glance
+        )
         pupil = QPointF(centre.x() + drift, centre.y() + look_y)
 
         ink = QColor(palette.glow).darker(340)
