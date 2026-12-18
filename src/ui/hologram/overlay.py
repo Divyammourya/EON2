@@ -144,6 +144,7 @@ class HologramOverlay(QWidget):
 
 
         self._drag_offset: QPoint | None = None
+        self._press_origin: QPoint | None = None
 
         self._configure_window()
         self._apply_geometry()
@@ -232,6 +233,7 @@ class HologramOverlay(QWidget):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override signature
         if event.button() == Qt.LeftButton:
+            self._press_origin = event.globalPosition().toPoint()
             self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
 
@@ -241,8 +243,24 @@ class HologramOverlay(QWidget):
             event.accept()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override signature
+        # A press and release in nearly the same place is a tap; anything
+        # further is a drag. Four pixels is the usual slop — smaller and
+        # a shaky hand turns every tap into a drag, larger and a short
+        # drag turns into a tap.
+        if self._drag_offset is not None and self._press_origin is not None:
+            moved = (event.globalPosition().toPoint() - self._press_origin).manhattanLength()
+
+            if moved <= 4:
+                self._face.react("tap")
+
         self._drag_offset = None
+        self._press_origin = None
         event.accept()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - Qt override signature
+        if event.button() == Qt.LeftButton:
+            self._face.react("double")
+            event.accept()
 
     def enterEvent(self, event) -> None:  # noqa: N802 - Qt override signature
         self._face.set_hovered(True)

@@ -158,6 +158,10 @@ class HologramFace:
     #: Seconds without interaction before the eyes go drowsy.
     _DROWSY_AFTER = 20 * 60.0
 
+    #: How long a tap acknowledgement and a double-tap delight hold.
+    _TAP_SECONDS = 0.8
+    _DOUBLE_TAP_SECONDS = 1.5
+
     #: How far the eyes drop while a tool is running, as a fraction of
     #: the eye height. Enough to read as "looking at its own panel",
     #: not enough to look like it has fallen asleep.
@@ -193,6 +197,10 @@ class HologramFace:
 
         self._outcome = ""
         self._outcome_left = 0.0
+
+        self._tap = ""
+        self._tap_left = 0.0
+        self._bump = 0.0
 
         self._working = False
         self._working_glance = 0.0
@@ -233,6 +241,12 @@ class HologramFace:
 
         if self._outcome == "failure":
             return _SHAPES[FaceExpression.SAD]
+
+        if self._tap == "double":
+            return _SHAPES[FaceExpression.LOVE]
+
+        if self._tap == "tap":
+            return _SHAPES[FaceExpression.CURIOUS]
 
         if self._hover > 0.5:
             return _SHAPES[FaceExpression.CURIOUS]
@@ -309,6 +323,28 @@ class HologramFace:
         self._outcome = outcome if outcome in {"success", "failure"} else ""
         self._outcome_left = self._OUTCOME_SECONDS if self._outcome else 0.0
 
+    def react(self, gesture: str) -> None:
+        """Reacts to a click on the robot.
+
+        Args:
+            gesture: ``"tap"`` for a single click, ``"double"`` for a
+                double click. Anything else is ignored.
+
+        A single tap is deliberately small — an acknowledgement, not a
+        performance — because the second click is where the delight
+        lives, and it needs somewhere to go.
+        """
+        if gesture == "double":
+            self._tap = "double"
+            self._tap_left = self._DOUBLE_TAP_SECONDS
+            self._bump = 1.0
+        elif gesture == "tap":
+            self._tap = "tap"
+            self._tap_left = self._TAP_SECONDS
+            self._bump = 1.0
+
+        self._idle_seconds = 0.0
+
     def set_working(self, working: bool) -> None:
         """Notes that a tool is running, so the eyes can look at the panel.
 
@@ -339,6 +375,16 @@ class HologramFace:
         target = 0.0 if self._sleeping else 1.0
         rate = dt / max(0.01, self._SLEEP_SECONDS if self._sleeping else self._WAKE_SECONDS)
         self._awake += max(-rate, min(rate, target - self._awake))
+
+        if self._tap_left > 0.0:
+            self._tap_left -= dt
+
+            if self._tap_left <= 0.0:
+                self._tap = ""
+
+        # The bump is a quick out-and-back, not a decay: a companion that
+        # grows and stays grown ends up a different size every click.
+        self._bump = max(0.0, self._bump - dt * 4.0)
 
         if self._outcome_left > 0.0:
             self._outcome_left -= dt
@@ -513,6 +559,12 @@ class HologramFace:
             kept=clock_kept,
         )
         self._clock_revision = clock_revision
+
+        # A tap swells the whole robot by two percent and settles back.
+        # Applied to the radius rather than the widget, so nothing about
+        # the window or its mask changes.
+        if self._bump > 0.0:
+            radius *= 1.0 + 0.02 * math.sin(self._bump * math.pi)
 
         self._paint_glow(painter, center, radius, palette)
 
