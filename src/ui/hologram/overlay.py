@@ -32,7 +32,15 @@ import time
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QRadialGradient, QRegion
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QGuiApplication,
+    QPainter,
+    QPen,
+    QRadialGradient,
+    QRegion,
+)
 from PySide6.QtWidgets import QWidget
 
 from src.modules.tools.utility.body_feed import BodyFeed
@@ -371,6 +379,18 @@ class HologramOverlay(QWidget):
             1.0 / max(1, self._config.fps),
             self._speaking,
             self._activity,
+        )
+
+        # Aim the eyes at the pointer. QCursor rather than mouse events:
+        # the widget is masked to a circle, so it only sees mouse moves
+        # once the pointer is already over it — which is exactly when
+        # tracking matters least.
+        local = self.mapFromGlobal(QCursor.pos())
+        half_w = max(1.0, self.width() / 2.0)
+        half_h = max(1.0, self.height() / 2.0)
+        self._face.set_pointer(
+            (local.x() - half_w) / half_w,
+            (local.y() - half_h) / half_h,
         )
 
 

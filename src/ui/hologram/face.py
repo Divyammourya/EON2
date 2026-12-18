@@ -154,6 +154,8 @@ class HologramFace:
         self._blink_running = False
 
         self._drift_phase = self._random.uniform(0.0, math.tau)
+        self._pointer_x = 0.0
+        self._pointer_y = 0.0
         self._mouth_phase = 0.0
         self._hover = 0.0
         self._hover_target = 0.0
@@ -205,6 +207,20 @@ class HologramFace:
         ``_shape``).
         """
         self._hover_target = 1.0 if hovered else 0.0
+
+    def set_pointer(self, x: float, y: float) -> None:
+        """Aims the pupils at a point, given as -1..1 from the centre.
+
+        Eased rather than snapped: eyes that jump straight to the
+        cursor read as a machine tracking a target. A little lag and
+        overshoot is what makes them read as looking.
+
+        Args:
+            x: -1 is the far left of the window, +1 the far right.
+            y: -1 is the top, +1 the bottom.
+        """
+        self._pointer_x += (max(-1.0, min(1.0, x)) - self._pointer_x) * 0.22
+        self._pointer_y += (max(-1.0, min(1.0, y)) - self._pointer_y) * 0.22
 
     def advance(self, dt: float, speaking: bool, activity: float) -> None:
         """Steps the animation forward by ``dt`` seconds.
@@ -479,7 +495,11 @@ class HologramFace:
         gap = screen.width() * 0.13
         eye_y = screen.center().y() - screen.height() * 0.04
 
-        drift = math.sin(self._drift_phase) * eye_w * 0.16
+        # The pointer steers; the idle wander keeps the face alive when
+        # the cursor is still. Both are scaled small — a screen face has
+        # no eye sockets, so a large offset reads as a sliding sticker.
+        wander = math.sin(self._drift_phase) * 0.30
+        drift = (self._pointer_x * 0.70 + wander) * eye_w * 0.30
 
         eye_colour = QColor(palette.particle)
         eye_colour.setAlphaF(min(1.0, 0.95 * self._brightness() * self._shape.glow))
@@ -564,7 +584,8 @@ class HologramFace:
 
         pupil_w = eye_w * 0.42
         pupil_h = min(eye_h * 0.80, pupil_w * 1.25)
-        pupil = QPointF(centre.x() + drift, centre.y() + eye_h * 0.06)
+        look_y = eye_h * 0.06 + self._pointer_y * eye_h * 0.16
+        pupil = QPointF(centre.x() + drift, centre.y() + look_y)
 
         ink = QColor(palette.glow).darker(340)
         ink.setAlphaF(0.95)
