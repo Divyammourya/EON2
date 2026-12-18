@@ -21,11 +21,11 @@ _WORDS = {
     "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fifteen": 15,
     "twenty": 20, "thirty": 30, "half an": 0.5,
 }
-_AMOUNT = r"(?:\d+(?:\.\d+)?|half an|" + "|".join(w for w in _WORDS if w != "half an") + r")"
+_AMOUNT = r"(?:\d*\.\d+|\d+|half an|" + "|".join(w for w in _WORDS if w != "half an") + r")"
 _UNIT = r"(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)"
 _SPAN = _AMOUNT + r"[\s-]*" + _UNIT
 _SPANS = _SPAN + r"(?:\s*(?:and\s+)?" + _SPAN + r")*"
-_PART = re.compile(r"\b(" + _AMOUNT + r")[\s-]*(" + _UNIT + r")\b", re.IGNORECASE)
+_PART = re.compile(r"(?<![\w.])(" + _AMOUNT + r")[\s-]*(" + _UNIT + r")\b", re.IGNORECASE)
 
 _LEAD = r"^\W*(?:eon\b\W*)?(?:(?:can|could|will) you\s+)?(?:please\s+)?"
 _TAIL = r"(?:\s+(?:please|now|sir|eon))*\W*$"
@@ -40,6 +40,7 @@ _START = _pattern(
     r"(?:timer (?:for |of )?" + _SPANS + r"|" + _SPANS + r" timer)"
 )
 _STOP = _pattern(r"(?:cancel|stop|clear|delete|remove) (?:the |my )?timer")
+_NO_LENGTH = _pattern(r"(?:set|start|put)(?: me)?(?: (?:a|an|the))? timer")
 _LEFT = _pattern(
     r"how (?:much time|long)(?: is)? (?:left|remaining)(?: on (?:the |my )?timer)?"
 )
@@ -70,7 +71,7 @@ class TimerDisplay:
 
 
 def is_command(text: str) -> bool:
-    return any(p.match(text) for p in (_START, _STOP, _LEFT))
+    return any(p.match(text) for p in (_START, _STOP, _LEFT, _NO_LENGTH))
 
 
 def _seconds(text: str) -> float:
@@ -113,6 +114,9 @@ def handle(
     if _LEFT.match(text):
         left = display.remaining()
         return f"{describe(left)} left, sir." if left else "No timer is running, sir."
+
+    if _NO_LENGTH.match(text):
+        return "For how long, sir? Say, for example, set a timer for 5 minutes."
 
     if not _START.match(text):
         return None

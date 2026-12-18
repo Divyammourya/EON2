@@ -19,7 +19,8 @@ NOW = datetime(2026, 12, 14, 19, 0)
 @pytest.mark.parametrize(
     "text, seconds",
     [("set a timer for 5 minutes", 300), ("timer 10 min", 600),
-     ("start a 30 second timer", 30), ("set a timer for one hour and 5 minutes", 3900)],
+     ("start a 30 second timer", 30), ("set a timer for one hour and 5 minutes", 3900),
+     ("set a timer for .15 minute", 9), ("timer for 0.5 minutes", 30)],
 )
 def test_a_timer_counts_down_and_is_announced(tmp_path, text, seconds):
     store, display = ReminderStore(tmp_path / "r.json"), timers.TimerDisplay(lambda: 100.0)
@@ -100,3 +101,9 @@ def test_the_chance_of_rain_is_answered(tomorrow):
 )
 def test_personal_questions_stay_off_the_web(text, skip):
     assert _about_own_state(text) is skip
+
+
+def test_a_timer_without_a_length_asks_how_long(tmp_path):
+    reply = timers.handle("set a timer", timers.TimerDisplay(), ReminderStore(tmp_path / "r.json"))
+
+    assert reply.startswith("For how long")
