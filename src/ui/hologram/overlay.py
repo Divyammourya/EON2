@@ -102,6 +102,12 @@ class HologramOverlay(QWidget):
     speakingChanged = Signal(bool)
     reminderChanged = Signal(str, float)
     expressionChanged = Signal(str)
+    feelingChanged = Signal(str, float)
+    gestureRequested = Signal(str)
+    outcomeChanged = Signal(str)
+    workingChanged = Signal(bool)
+    alertRaised = Signal(str)
+    shutdownRequested = Signal()
 
 
     # Degrees per frame each ring rotates at animation_speed == 1.0.
@@ -161,6 +167,13 @@ class HologramOverlay(QWidget):
         self.reminderChanged.connect(self._on_reminder_changed)
 
         self.expressionChanged.connect(self._on_expression_changed)
+        self.feelingChanged.connect(self._face.feel)
+        self.gestureRequested.connect(self._face.gesture)
+        self.outcomeChanged.connect(self._face.set_outcome)
+        self.workingChanged.connect(self._face.set_working)
+        self.alertRaised.connect(self._face.alert)
+        self.shutdownRequested.connect(self._face.sleep)
+        self._timer_running = False
 
 
         self._timer = QTimer(self)
@@ -390,8 +403,15 @@ class HologramOverlay(QWidget):
 
             if left:
                 self._face.body.set_timer(left, self._timer_display.total)
+                self._timer_running = True
             else:
                 self._face.body.clear_timer()
+
+                # Running out is an event; cancelling is not.
+                if self._timer_running and not self._timer_display.cancelled:
+                    self._face.alert("timer")
+
+                self._timer_running = False
 
         self._face.advance(
             1.0 / max(1, self._config.fps),

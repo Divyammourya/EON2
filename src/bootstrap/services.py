@@ -743,6 +743,10 @@ def register_services(
     container.register("memory", memory_service)
     container.register("voice", voice_service)
     container.register("proactive", proactive_service)
+    # The face reacts to alerts and to tools at work.
+    proactive_service.set_alert_listener(hologram_service.alert)
+    executor.set_activity_listener(hologram_service.set_working)
+
     container.register("hologram", hologram_service)
     container.register("execution", execution)
     container.register("monitor", monitor)

@@ -13,6 +13,7 @@ behind a small surface (``remind_at``, ``notify_interaction``).
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -59,6 +60,7 @@ class ProactiveService:
         self._last_interaction_at = datetime.now()
         self._last_ambient_scan_at: datetime | None = None
         self._idle_checkin_done = False
+        self._alert: Callable[[str], None] | None = None
 
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -104,6 +106,19 @@ class ProactiveService:
             self._thread = None
 
         logger.info("Proactive Speech loop stopped.")
+
+    def set_alert_listener(self, listener: Callable[[str], None] | None) -> None:
+        """Registers who to tell when a reminder is about to be spoken."""
+        self._alert = listener
+
+    def _raise_alert(self) -> None:
+        if self._alert is None:
+            return
+
+        try:
+            self._alert("reminder")
+        except Exception:  # noqa: BLE001 - a display must never stop a reminder
+            logger.exception("Alert listener failed.")
 
     def notify_interaction(self) -> None:
         """
@@ -187,10 +202,12 @@ class ProactiveService:
                 del self._reminders[reminder.id]
 
         for reminder in due:
+            self._raise_alert()
             self._say(session_id, reminder.message)
 
         # Reminders set by asking, which are saved to disk.
         for message in ReminderStore().take_due("laptop", now):
+            self._raise_alert()
             self._say(session_id, f"A reminder, sir: {message}.")
 
     def _speak_idle_checkin(self, session_id: UUID) -> None:

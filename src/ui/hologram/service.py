@@ -7,6 +7,7 @@ Owns the Qt application and hologram overlay window's lifecycle.
 from __future__ import annotations
 
 import signal
+import time
 
 from src.core.logger import get_logger
 from src.modules.tools.utility.body_feed import BodyFeed
@@ -75,6 +76,9 @@ class DesktopCompanionService:
         self._overlay = None
         self._wake_timer = None
         self._start_error: BaseException | None = None
+
+    #: How long to let the eyes close before the window quits.
+    _SLEEP_GRACE_SECONDS = 0.9
 
     def initialize(self) -> None:
         """No setup needed here — everything happens in ``start()``,
@@ -231,6 +235,19 @@ class DesktopCompanionService:
         if app is None:
             return
 
+        # Close the eyes before the window goes. Waited out only from
+        # another thread: on the Qt thread it would freeze the animation.
+        if self._overlay is not None:
+            try:
+                from PySide6.QtCore import QThread
+
+                self._safe_emit(lambda overlay: overlay.shutdownRequested.emit())
+
+                if QThread.currentThread() is not app.thread():
+                    time.sleep(self._SLEEP_GRACE_SECONDS)
+            except ImportError:
+                pass
+
         try:
             from PySide6.QtCore import QMetaObject
             from PySide6.QtCore import Qt as QtNamespace
@@ -297,6 +314,26 @@ class DesktopCompanionService:
         """
         self._safe_emit(lambda overlay: overlay.speakingChanged.emit(speaking))
 
+
+    def feel(self, expression: str, seconds: float = 2.5) -> None:
+        """Holds an expression for a few seconds, e.g. ``"happy"``."""
+        self._safe_emit(lambda overlay: overlay.feelingChanged.emit(expression, float(seconds)))
+
+    def gesture(self, name: str) -> None:
+        """Plays a gesture: nod, shake, hop, stretch or wink."""
+        self._safe_emit(lambda overlay: overlay.gestureRequested.emit(name))
+
+    def set_outcome(self, outcome: str) -> None:
+        """Reacts to how something went: ``"success"`` or ``"failure"``."""
+        self._safe_emit(lambda overlay: overlay.outcomeChanged.emit(outcome))
+
+    def set_working(self, working: bool) -> None:
+        """Looks down at the panel while a tool is running."""
+        self._safe_emit(lambda overlay: overlay.workingChanged.emit(bool(working)))
+
+    def alert(self, kind: str) -> None:
+        """Pulses and hops to draw attention, e.g. ``"timer"`` or ``"reminder"``."""
+        self._safe_emit(lambda overlay: overlay.alertRaised.emit(kind))
 
     def set_expression(self, expression: str) -> None:
         """Sets the face's expression: idle, listening, thinking,

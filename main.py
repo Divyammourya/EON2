@@ -7,6 +7,7 @@ import time
 from uuid import UUID
 
 from src.bootstrap import ApplicationBuilder
+from src.modules.identity import mood
 from src.modules.voice.exceptions import VoiceError
 from src.modules.voice.service import VoiceService
 from src.modules.workspace.workspaces.coding.mode import parse_coding_request
@@ -94,6 +95,34 @@ def _speak_morning_briefing(app, voice_session_id: UUID | None) -> None:
         print(f"[briefing failed: {exc}]")
 
 
+def show_feeling(app, user_message: str) -> None:
+    """Reacts to what was said: a smile for thanks, a wink for a joke."""
+    reaction = mood.reaction_to_user(user_message)
+
+    if reaction is None:
+        return
+
+    if reaction.expression:
+        app.hologram.feel(reaction.expression, reaction.seconds)
+
+    if reaction.gesture:
+        app.hologram.gesture(reaction.gesture)
+
+
+def show_outcome(app, reply: str) -> None:
+    """Reacts to how it went: sparkles and a nod, or a shake of the head."""
+    outcome = mood.outcome_of_reply(reply)
+
+    if outcome:
+        app.hologram.set_outcome(outcome)
+
+
+def react_to_exchange(app, user_message: str, reply: str) -> None:
+    """Both reactions at once, for replies that arrive whole."""
+    show_feeling(app, user_message)
+    show_outcome(app, reply)
+
+
 def stream_conversation_reply(
     app,
     voice_session_id: UUID | None,
@@ -150,10 +179,16 @@ def stream_conversation_reply(
         watcher.start()
 
     app.hologram.set_expression("thinking")
+    spoken_sentences: list[str] = []
 
     try:
         for sentence in iter_sentences(app.conversation.ask_stream(user_message)):
             print(sentence, end=" ", flush=True)
+
+            if not spoken_sentences:
+                show_feeling(app, user_message)
+
+            spoken_sentences.append(sentence)
 
             if not voice_available:
                 continue
@@ -175,6 +210,7 @@ def stream_conversation_reply(
     finally:
         # Also returns the face to idle when nothing was spoken.
         app.hologram.set_speaking(False)
+        show_outcome(app, " ".join(spoken_sentences))
         stop_event.set()
         print()
 
@@ -345,7 +381,10 @@ def _run_console(app) -> None:
 
     def ask_from_phone(text: str) -> str:
         with api_lock:
-            return " ".join(app.conversation.ask_stream(text))
+            reply = " ".join(app.conversation.ask_stream(text))
+
+        react_to_exchange(app, text, reply)
+        return reply
 
     def listen_from_phone(wav_bytes: bytes) -> dict:
         with api_lock:
@@ -353,10 +392,9 @@ def _run_console(app) -> None:
             transcript = (result.transcript or "").strip()
             if not transcript:
                 return {"transcript": "", "error": "I didn't catch that."}
-            return {
-                "transcript": transcript,
-                "reply": " ".join(app.conversation.ask_stream(transcript)),
-            }
+            reply = " ".join(app.conversation.ask_stream(transcript))
+            react_to_exchange(app, transcript, reply)
+            return {"transcript": transcript, "reply": reply}
 
     def speak_for_phone(text: str) -> bytes:
         with api_lock:

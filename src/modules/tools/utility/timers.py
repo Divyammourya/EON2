@@ -55,15 +55,19 @@ class TimerDisplay:
         self.total = 0.0
         #: The saved reminder that will announce it.
         self.reminder_id: str | None = None
+        #: True when it was cancelled, so running out is not mistaken for ringing.
+        self.cancelled = False
 
     def start(self, seconds: float, reminder_id: str | None = None) -> None:
         self.total = seconds
         self._ends = self._monotonic() + seconds
         self.reminder_id = reminder_id
+        self.cancelled = False
 
     def cancel(self) -> None:
         self._ends = 0.0
         self.reminder_id = None
+        self.cancelled = True
 
     def remaining(self) -> float:
         """Seconds left, or zero when nothing is running."""

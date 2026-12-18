@@ -36,13 +36,17 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QRadialGradient
 
 from src.ui.hologram.body import Activity, BodyDisplay, HologramBody
+from src.ui.hologram.effects import HologramEffects
+from src.ui.hologram.motion import HeadMotion
 from src.ui.hologram.theme import HologramPalette
 
 
@@ -158,6 +162,9 @@ class HologramFace:
     #: Seconds without interaction before the eyes go drowsy.
     _DROWSY_AFTER = 20 * 60.0
 
+    #: The same, late at night, when a robot has every reason to nod off.
+    _DROWSY_AFTER_NIGHT = 5 * 60.0
+
     #: How long a tap acknowledgement and a double-tap delight hold.
     _TAP_SECONDS = 0.8
     _DOUBLE_TAP_SECONDS = 1.5
@@ -167,8 +174,19 @@ class HologramFace:
     #: not enough to look like it has fallen asleep.
     _WORKING_DROP = 0.30
 
-    def __init__(self, seed: int | None = None) -> None:
+    def __init__(
+        self,
+        seed: int | None = None,
+        now: Callable[[], datetime] = datetime.now,
+    ) -> None:
         self._random = random.Random(seed)
+        self._now = now
+
+        self._motion = HeadMotion(self._random)
+        self._effects = HologramEffects()
+        self._feeling = FaceExpression.IDLE
+        self._feeling_left = 0.0
+        self._was_drowsy = False
 
         self._expression = FaceExpression.IDLE
 
@@ -231,6 +249,11 @@ class HologramFace:
         talking because a pointer drifted over it would be worse than one
         that ignores the pointer.
         """
+        # A feeling the conversation just caused outranks everything: it
+        # is the whole point of reacting, and it is brief.
+        if self._feeling_left > 0.0:
+            return _SHAPES[self._feeling]
+
         if self._speaking:
             return _SHAPES[FaceExpression.SPEAKING]
 
@@ -323,6 +346,13 @@ class HologramFace:
         self._outcome = outcome if outcome in {"success", "failure"} else ""
         self._outcome_left = self._OUTCOME_SECONDS if self._outcome else 0.0
 
+        # Success earns a little celebration, failure a shake of the head.
+        if self._outcome == "success":
+            self._effects.sparkle()
+            self._motion.trigger("nod")
+        elif self._outcome == "failure":
+            self._motion.trigger("shake")
+
     def react(self, gesture: str) -> None:
         """Reacts to a click on the robot.
 
@@ -343,6 +373,38 @@ class HologramFace:
             self._tap_left = self._TAP_SECONDS
             self._bump = 1.0
 
+        self._idle_seconds = 0.0
+
+    def feel(self, expression: FaceExpression | str, seconds: float = 2.5) -> None:
+        """Holds an expression for a few seconds, whatever else is going on.
+
+        Args:
+            expression: A ``FaceExpression`` value. Unknown ones are ignored.
+            seconds: How long to hold it before going back.
+        """
+        try:
+            self._feeling = FaceExpression(expression)
+        except ValueError:
+            return
+
+        self._feeling_left = max(0.0, seconds)
+        self._idle_seconds = 0.0
+
+    def gesture(self, name: str) -> None:
+        """Plays a head gesture: nod, shake, hop, stretch or wink."""
+        self._motion.trigger(name)
+        self._idle_seconds = 0.0
+
+    def alert(self, kind: str) -> None:
+        """Draws attention: a pulsing glow and a hop.
+
+        Args:
+            kind: What happened, e.g. ``"timer"`` or ``"reminder"``. Every
+                kind looks the same for now; the name is there so they can
+                diverge without changing callers.
+        """
+        self._effects.pulse()
+        self._motion.trigger("hop")
         self._idle_seconds = 0.0
 
     def set_working(self, working: bool) -> None:
@@ -402,7 +464,7 @@ class HologramFace:
         else:
             self._idle_seconds += dt
 
-        target_drowsy = 1.0 if self._idle_seconds > self._DROWSY_AFTER else 0.0
+        target_drowsy = 1.0 if self._idle_seconds > self._drowsy_after() else 0.0
         self._drowsy += (target_drowsy - self._drowsy) * min(1.0, dt * 0.6)
 
         # The working glance eases in and out rather than snapping, so
@@ -432,6 +494,23 @@ class HologramFace:
 
         self._body.set_activity(self._activity_now(speaking))
         self._body.advance(dt)
+
+        if self._feeling_left > 0.0:
+            self._feeling_left -= dt
+
+        # Waking from a doze earns a stretch. Two thresholds, so hovering
+        # around the edge cannot trigger it repeatedly.
+        if self._drowsy > 0.5:
+            self._was_drowsy = True
+        elif self._drowsy < 0.3 and self._was_drowsy:
+            self._was_drowsy = False
+            self._motion.trigger("stretch")
+
+        self._motion.advance(dt)
+        self._effects.set_asleep(self._sleeping or self._drowsy > 0.5)
+        self._effects.set_weather(self._weather_effect())
+        self._effects.set_warning(self._body.low_battery)
+        self._effects.advance(dt)
 
         self._hover += (self._hover_target - self._hover) * min(1.0, dt * 9.0)
         self._drift_phase = (self._drift_phase + dt * 0.35) % math.tau
@@ -567,12 +646,17 @@ class HologramFace:
             radius *= 1.0 + 0.02 * math.sin(self._bump * math.pi)
 
         self._paint_glow(painter, center, radius, palette)
+        self._effects.paint_behind(painter, center, radius, palette, self._brightness())
 
         head_w = radius * 1.42
         head_h = radius * 0.94
         head_center = QPointF(center.x(), center.y() - radius * 0.16)
 
         self._paint_torso(painter, center, radius, palette, head_h)
+
+        # Gestures move the head only; the body stays put.
+        painter.save()
+        self._apply_head_motion(painter, head_center, head_w, head_h)
         self._paint_head(painter, head_center, head_w, head_h, palette)
         self._paint_screen(
             painter,
@@ -584,6 +668,44 @@ class HologramFace:
             reminder_seconds,
         )
         self._paint_antenna(painter, head_center, head_w, head_h, palette)
+        self._effects.paint_front(painter, head_center, head_w, head_h, palette)
+        painter.restore()
+
+    def _apply_head_motion(
+        self,
+        painter: QPainter,
+        head_center: QPointF,
+        head_w: float,
+        head_h: float,
+    ) -> None:
+        """Moves and stretches the painter for this frame's head gesture."""
+        motion = self._motion
+
+        painter.translate(motion.dx * head_w, motion.dy * head_h)
+
+        if motion.stretch != 1.0:
+            # Grow upward from the neck, narrowing slightly, like a stretch.
+            anchor = QPointF(head_center.x(), head_center.y() + head_h / 2.0)
+            painter.translate(anchor)
+            painter.scale(1.0 - (motion.stretch - 1.0) * 0.4, motion.stretch)
+            painter.translate(-anchor.x(), -anchor.y())
+
+    def _is_night(self, start: int, end: int) -> bool:
+        hour = self._now().hour
+        return hour >= start or hour < end
+
+    def _drowsy_after(self) -> float:
+        """Seconds of quiet before the eyes droop: sooner late at night."""
+        return self._DROWSY_AFTER_NIGHT if self._is_night(23, 5) else self._DROWSY_AFTER
+
+    def _weather_effect(self) -> str:
+        """The weather backdrop, with a moon in place of a sun after dark."""
+        kind = self._body.weather_kind
+
+        if kind == "sun" and self._is_night(19, 6):
+            return "moon"
+
+        return kind
 
     def _brightness(self) -> float:
         """Overall brightness, raised a little while hovered."""
@@ -756,6 +878,11 @@ class HologramFace:
 
             if style is EyeStyle.FLAT:
                 self._paint_line_eye(painter, QPointF(cx, eye_y), eye_w, eye_h, side, eye_colour)
+                continue
+
+            # A wink: one eye closes into an upturned arc, the other stays open.
+            if self._motion.wink > 0.5 and side == self._motion.wink_side:
+                self._paint_arc_eye(painter, QPointF(cx, eye_y), eye_w, side, eye_colour)
                 continue
 
             self._paint_round_eye(

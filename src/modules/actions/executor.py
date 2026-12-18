@@ -72,8 +72,25 @@ class ActionExecutor:
         self._element_tool_instance = None
         self.vision = vision
         self.automation_enabled = automation_enabled
+        self._activity_listener = None
 
-    def execute(
+    def set_activity_listener(self, listener) -> None:
+        """Registers who to tell, with ``True``/``False``, while an action runs."""
+        self._activity_listener = listener
+
+    def execute(self, action: Action) -> ActionResult | None:
+        listener = self._activity_listener
+
+        if listener is not None:
+            listener(True)
+
+        try:
+            return self._execute(action)
+        finally:
+            if listener is not None:
+                listener(False)
+
+    def _execute(
         self,
         action: Action,
     ) -> ActionResult | None:

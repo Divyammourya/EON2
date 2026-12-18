@@ -252,6 +252,22 @@ class HologramBody:
     # ---- current -----------------------------------------------------
 
     @property
+    def weather_kind(self) -> str:
+        """The weather backdrop to draw, only while the reading is on show."""
+        entry = self._entries.get(BodyDisplay.WEATHER)
+
+        if entry is None or self.current is not BodyDisplay.WEATHER:
+            return ""
+
+        return weather_kind(entry.detail)
+
+    @property
+    def low_battery(self) -> bool:
+        """Whether a standing low-battery warning is set."""
+        entry = self._entries.get(BodyDisplay.BATTERY)
+        return entry is not None and entry.flag == "low"
+
+    @property
     def current(self) -> BodyDisplay:
         """Which kind is on screen right now."""
         if not self._entries:
@@ -615,6 +631,19 @@ class HologramBody:
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(colour, max(1.2, panel.height() * 0.07), Qt.SolidLine, Qt.RoundCap))
         painter.drawPath(path)
+
+
+def weather_kind(detail: str) -> str:
+    """The backdrop a weather description calls for: rain, sun or none."""
+    text = detail.lower()
+
+    if any(word in text for word in ("rain", "drizzle", "shower", "thunder")):
+        return "rain"
+
+    if "clear" in text or "sunny" in text:
+        return "sun"
+
+    return ""
 
 
 def _clock_text(seconds: float) -> str:
