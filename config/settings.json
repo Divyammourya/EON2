@@ -8,7 +8,7 @@
   "vision_enabled": false,
   "vision_model": "llava",
   "automation_enabled": true,
-  "proactive_enabled": false,
+  "proactive_enabled": true,
   "idle_checkin_minutes": 10,
   "permissions_enabled": true,
   "calendar_enabled": true,
