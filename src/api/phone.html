@@ -15,8 +15,12 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0b1220; color: #e6edf7; }
-  header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
-           padding: calc(env(safe-area-inset-top) + .6rem) 1rem .6rem; background: #0b1220; }
+  #top { position: sticky; top: 0; z-index: 1; background: #0b1220; }
+  header { display: flex; justify-content: space-between; align-items: center;
+           padding: calc(env(safe-area-inset-top) + .6rem) 1rem .2rem; }
+  #holoSlot { height: 175px; }
+  #voiceSlot { width: 100%; max-width: 22rem; height: 240px; }
+  #holo { display: block; width: 100%; height: 100%; touch-action: manipulation; }
   h1 { font-size: 1.1rem; letter-spacing: .12em; color: #4dd0e1; margin: 0; }
   button { padding: .7rem 1rem; border-radius: .6rem; border: 0; background: #4dd0e1; color: #06202a;
            font: inherit; font-weight: 600; }
@@ -31,9 +35,9 @@
   #log .wait { align-self: flex-start; color: #7d8ba3; font-style: italic; }
   #f { position: fixed; inset: auto 0 0 0; display: flex; gap: .5rem; background: #0b1220;
        padding: .75rem .75rem calc(env(safe-area-inset-bottom) + .75rem); border-top: 1px solid #1c2942; }
-  .screen { position: fixed; inset: 0; z-index: 2; background: #0b1220; display: flex;
+  .screen { position: fixed; inset: 0; z-index: 3; background: #0b1220; display: flex;
             flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 1.5rem; }
-  #orb { width: 11rem; height: 11rem; border-radius: 50%; padding: 0; border: 3px solid #4dd0e1;
+  #orb { width: 8.5rem; height: 8.5rem; border-radius: 50%; padding: 0; border: 3px solid #4dd0e1;
          background: #111c2e; color: #e6edf7; transition: transform .1s, background .2s; }
   #orb[data-state="hearing"] { background: #1f6feb; }
   #orb[data-state="thinking"] { animation: pulse 1.2s infinite alternate; }
@@ -44,7 +48,10 @@
 </style>
 </head>
 <body>
-<header><h1>EON</h1><button id="clear" class="quiet" type="button">Clear</button></header>
+<div id="top">
+  <header><h1>EON</h1><button id="clear" class="quiet" type="button">Clear</button></header>
+  <div id="holoSlot"><canvas id="holo"></canvas></div>
+</div>
 <div id="log"></div>
 <form id="f">
   <input id="t" autocomplete="off" autocapitalize="sentences" placeholder="Ask EON...">
@@ -53,6 +60,7 @@
 </form>
 
 <div id="voice" class="screen" hidden>
+  <div id="voiceSlot"></div>
   <button id="orb" type="button">Listening</button>
   <div id="caption"></div>
   <button id="end" type="button" class="quiet">End</button>
@@ -66,8 +74,13 @@
   </form>
 </div>
 
+<script src="/hologram.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+
+// EON's face. If its script did not load, a stand-in keeps the page working.
+const quietFace = { setState() {}, react() {}, alert() {}, poke() {}, setMicLevel() {}, levelSource: null };
+const holo = window.EonHologram ? new EonHologram($("holo")) : quietFace;
 
 // Storage can be unavailable (private windows), so every use is guarded.
 const store = {
@@ -139,11 +152,24 @@ $("lf").onsubmit = async (event) => {
 // --- playing speech ----------------------------------------------------
 // One AudioContext, woken by a tap: iPhones refuse to play audio otherwise.
 let player = null;
+let analyser = null;
 let source = null;
 let speechRun = 0;
 
 function unlockAudio() {
-  if (!player) player = new (window.AudioContext || window.webkitAudioContext)();
+  if (!player) {
+    player = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = player.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.connect(player.destination);
+    const samples = new Uint8Array(analyser.fftSize);
+    holo.levelSource = () => {
+      analyser.getByteTimeDomainData(samples);
+      let power = 0;
+      for (const v of samples) power += (v - 128) * (v - 128);
+      return Math.min(1, Math.sqrt(power / samples.length) / 128 * 4);
+    };
+  }
   if (player.state === "suspended") player.resume();
 }
 
@@ -167,7 +193,7 @@ function play(buffer) {
   return new Promise((done) => {
     source = player.createBufferSource();
     source.buffer = buffer;
-    source.connect(player.destination);
+    source.connect(analyser);
     source.onended = done;
     source.start();
   });
@@ -187,6 +213,15 @@ function sayOnPhone(sentence) {
 async function speak(text) {
   stopSpeaking();
   const run = speechRun;
+  if (state === "off") holo.setState("speaking");
+  try {
+    await speakSentences(text, run);
+  } finally {
+    if (run === speechRun && state === "off") holo.setState("idle");
+  }
+}
+
+async function speakSentences(text, run) {
   const sentences = text.split(/(?<=[.!?।])\s+/).map((s) => s.trim()).filter(Boolean);
   let next = sentences.length ? fetchSpeech(sentences[0]) : null;
   for (let i = 0; i < sentences.length; i++) {
@@ -199,6 +234,8 @@ async function speak(text) {
 }
 
 // --- typed messages ----------------------------------------------------
+$("t").addEventListener("input", () => holo.poke());
+
 $("f").onsubmit = async (event) => {
   event.preventDefault();
   const text = $("t").value.trim();
@@ -207,13 +244,17 @@ $("f").onsubmit = async (event) => {
   $("t").value = "";
   add("me", text);
   const pending = draw("wait", "EON is thinking...");
+  holo.setState("thinking");
   try {
     const data = await (await post("/ask", { text })).json();
     pending.remove();
     add("eon", data.reply || data.error || "(no reply)");
+    holo.setState("idle");
+    holo.react(data.error ? { outcome: "failure" } : data.reaction);
     if (data.reply) speak(data.reply);
   } catch (error) {
     pending.remove();
+    holo.setState("idle");
     add("eon", "Could not reach EON: " + error.message);
   }
 };
@@ -234,6 +275,8 @@ function setState(next, label) {
   $("orb").dataset.state = next;
   $("orb").textContent = label;
   $("orb").style.transform = "";
+  const face = { listening: "listening", hearing: "listening", thinking: "thinking", speaking: "speaking" };
+  holo.setState(face[next] || "idle");
 }
 
 function listen() {
@@ -275,6 +318,7 @@ function onFrame(event) {
   const speaking = level > Math.max(0.015, Math.min(noise * 3, 0.08));
   const pcm = downsample(input, event.inputBuffer.sampleRate);
   $("orb").style.transform = "scale(" + (1 + Math.min(level * 2, 0.25)) + ")";
+  holo.setMicLevel(level * 8);
 
   if (state === "listening") {
     preRoll = preRoll.concat([pcm]).slice(-5);
@@ -301,6 +345,7 @@ async function send() {
       add("eon", data.reply || data.error || "(no reply)");
     }
     if (run !== session) return;
+    holo.react(data.error ? { outcome: "failure" } : data.reaction);
     $("caption").textContent = data.reply || data.error || "I did not catch that.";
     if (data.reply) {
       setState("speaking", "Tap to interrupt");
@@ -319,6 +364,7 @@ async function startVoice() {
   unlockAudio();
   stopSpeaking();
   $("voice").hidden = false;
+  $("voiceSlot").appendChild($("holo"));
   $("caption").textContent = "";
   setState("thinking", "Starting");
   const run = ++session;
@@ -354,6 +400,8 @@ function stopVoice() {
   }
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   $("voice").hidden = true;
+  $("holoSlot").appendChild($("holo"));
+  holo.setState("idle");
 }
 
 $("talk").onclick = startVoice;
@@ -374,6 +422,7 @@ async function checkReminders() {
     const text = data.due.map((m) => "Reminder: " + m + ".").join(" ");
     data.due.forEach((m) => add("eon", "Reminder: " + m));
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    holo.alert();
     if (state === "off") speak(text);
     else $("caption").textContent = text;
   } catch (e) {}

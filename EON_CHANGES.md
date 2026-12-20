@@ -530,3 +530,22 @@ Ran a smoke test confirming: the JARVIS preset renders correctly into `system_pr
 - `src/modules/ai/prompts.py` (`SYSTEM_PROMPT`) and `src/modules/identity/prompt.py` (`build_identity_prompt`) are both **dead code** — neither is imported anywhere. `IdentityManager.system_prompt()` is the one actually wired into `brain/context.py`. Left them untouched since removing them wasn't part of this task, but worth deleting later to avoid confusion about which prompt is "real."
 - The presets are a starting point — wording, wit level, and signature phrases are easy to hand-tune in `personality.py` once you hear how the LLM actually plays each one.
 - Voice tone (`voice_id`, `speaking_rate`) currently has to be set manually per preset in `bootstrap/services.py`; there's no automatic mapping from a chosen `PersonalityProfile` to voice settings yet — that'd be a reasonable next small step if you want the *voice itself* (not just wording) to shift with the preset.
+
+---
+
+# Hologram on the phone
+
+## New files
+
+- `src/api/hologram.js` — `EonHologram`: the desktop robot redrawn on a canvas (head, eyes with pupils and brows, body panel, antenna). It is driven from outside (`setState` for idle/listening/thinking/speaking, `feel`, `gesture`, `react`, `alert`) and has no network code. Idle blinks, eye wander, finger-following eyes, tap and double-tap, sparkles on success, Zzz when idle, a stretch on waking.
+
+## Edited files
+
+- `src/api/phone.html` — shows the face pinned under the title; the same canvas moves into the voice screen and back. The page sets its state (thinking while a reply is awaited, listening with the mic level, speaking with the loudness of the reply), applies each reply's `reaction`, and pulses on reminders. If `hologram.js` fails to load, a stand-in keeps the page working.
+- `src/api/server.py` — serves `/hologram.js`; `/ask` and `/listen` replies now include `reaction`.
+- `src/modules/identity/mood.py` — `reaction_payload()` combines `reaction_to_user` and `outcome_of_reply` so the phone and the desktop use the same rules.
+- `src/modules/voice/wav.py` and `service.py` — speech is converted from the WAV's own sample rate to the speaker's before playback (fixes slow speech on the laptop).
+
+## Notes
+
+- The phone shows what the page itself knows: listening, thinking, speaking, the reply's mood and outcome. It does not mirror the desktop's weather, clock or timer panels; that would need a state feed from the laptop.

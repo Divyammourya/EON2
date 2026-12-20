@@ -5,6 +5,13 @@ from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
+from PySide6.QtGui import QGuiApplication
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _gui():
+    """Text metrics need a Qt application, even for an offscreen image."""
+    yield QGuiApplication.instance() or QGuiApplication([])
 
 from src.modules.identity import mood
 from src.modules.tools.utility.timers import TimerDisplay
@@ -217,3 +224,23 @@ def test_the_executor_reports_when_a_tool_is_working():
     executor.execute(Action(type=ActionType.CHAT, target=""))
 
     assert seen == [True, False]
+
+
+def test_phone_reaction_combines_what_was_said_and_how_it_went():
+    from src.modules.identity.mood import reaction_payload
+
+    payload = reaction_payload("thanks", "Timer set for 10 seconds.")
+
+    assert payload["expression"] == "happy"
+    assert payload["gesture"] == "nod"
+    assert payload["outcome"] == "success"
+
+
+def test_phone_reaction_is_empty_when_nothing_calls_for_one():
+    from src.modules.identity.mood import reaction_payload
+
+    payload = reaction_payload("what is the capital of France", "Paris.")
+
+    assert payload["expression"] == ""
+    assert payload["gesture"] == ""
+    assert payload["outcome"] == ""

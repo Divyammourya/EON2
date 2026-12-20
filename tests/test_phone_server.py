@@ -35,7 +35,28 @@ def ask(address, code):
 
 
 def test_the_right_passcode_reaches_eon(address):
-    assert ask(address, "123456") == (200, {"reply": "heard hello"})
+    status, body = ask(address, "123456")
+
+    assert status == 200
+    assert body["reply"] == "heard hello"
+
+
+def test_a_reply_carries_how_the_face_should_react(address):
+    _, body = ask(address, "123456")
+
+    assert set(body["reaction"]) == {"expression", "gesture", "seconds", "outcome"}
+
+
+def test_the_phone_gets_its_hologram_script(address):
+    with urlopen(address + "/hologram.js") as response:
+        assert response.status == 200
+        assert "javascript" in response.headers["Content-Type"]
+        assert b"EonHologram" in response.read()
+
+
+def test_the_page_loads_the_hologram(address):
+    with urlopen(address + "/") as response:
+        assert b'src="/hologram.js"' in response.read()
 
 
 def test_without_the_passcode_nothing_is_run(address):

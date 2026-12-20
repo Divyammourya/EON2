@@ -61,6 +61,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from src.modules.identity.mood import reaction_payload
 from src.modules.tools.utility.reminders import ReminderStore
 
 #: What the phone records at. Must match the Voice module's
@@ -75,6 +76,9 @@ DEFAULT_KEY_PATH = "data/api_key.pem"
 
 #: The page the phone opens. One file, no build step, no framework.
 PAGE_PATH = Path(__file__).with_name("phone.html")
+
+#: The phone's copy of EON's face, drawn on a canvas.
+HOLOGRAM_PATH = Path(__file__).with_name("hologram.js")
 
 #: Where a generated passcode is kept. ``data/`` is ignored by git.
 DEFAULT_PASSCODE_PATH = "data/phone_passcode.txt"
@@ -235,6 +239,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, PAGE_PATH.read_bytes(), "text/html; charset=utf-8")
             return
 
+        if self.path == "/hologram.js":
+            self._send(200, HOLOGRAM_PATH.read_bytes(), "text/javascript; charset=utf-8")
+            return
+
         if self.path == "/manifest.webmanifest":
             body = json.dumps(_MANIFEST).encode("utf-8")
             self._send(200, body, "application/manifest+json")
@@ -287,7 +295,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            self._json(200, {"reply": handler(text)})
+            reply = handler(text)
+            self._json(200, {"reply": reply, "reaction": reaction_payload(text, reply)})
         except Exception as exc:
             self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -312,6 +321,12 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+
+        if result.get("reply"):
+            result["reaction"] = reaction_payload(
+                str(result.get("transcript", "")),
+                str(result["reply"]),
+            )
 
         self._json(200, result)
 

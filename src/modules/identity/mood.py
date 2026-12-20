@@ -89,3 +89,25 @@ def outcome_of_reply(reply: str) -> str:
         return "success"
 
     return ""
+
+
+def reaction_payload(user_text: str, reply: str) -> dict[str, str | float]:
+    """Everything the phone's face needs to react to one exchange.
+
+    Args:
+        user_text: What the user said or typed.
+        reply: What EON answered.
+
+    Returns:
+        ``expression``, ``gesture`` and ``seconds`` from what was said,
+        and ``outcome`` from how the reply reads, each empty when the
+        face should not react.
+    """
+    reaction = reaction_to_user(user_text) or Reaction()
+
+    return {
+        "expression": reaction.expression,
+        "gesture": reaction.gesture,
+        "seconds": reaction.seconds,
+        "outcome": outcome_of_reply(reply),
+    }
