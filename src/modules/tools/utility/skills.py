@@ -15,7 +15,17 @@ Requires: Python 3.12+
 
 from __future__ import annotations
 
-from src.modules.tools.utility import calculator, clock, lists, power, reminders, timers, units
+from src.modules.identity.age import EonAge
+from src.modules.tools.utility import (
+    about_eon,
+    calculator,
+    clock,
+    lists,
+    power,
+    reminders,
+    timers,
+    units,
+)
 from src.modules.tools.utility.body_feed import BodyFeed
 from src.modules.tools.utility.clock import ClockDisplay
 from src.modules.tools.utility.lists import ListStore
@@ -38,6 +48,7 @@ class LocalSkills:
         battery_reader: power.BatteryReader | None = None,
         body_feed: BodyFeed | None = None,
         timer_display: TimerDisplay | None = None,
+        eon_age: EonAge | None = None,
     ) -> None:
         self._store = store if store is not None else ListStore()
         self._enabled = enabled
@@ -46,6 +57,7 @@ class LocalSkills:
         self._battery_reader = battery_reader
         self._body_feed = body_feed
         self._timer = timer_display or TimerDisplay()
+        self._age = eon_age
 
     @property
     def enabled(self) -> bool:
@@ -68,6 +80,11 @@ class LocalSkills:
             return reply
 
         reply = power.handle(text, self._battery_reader, self._body_feed)
+
+        if reply is not None:
+            return reply
+
+        reply = about_eon.handle(text, self._age)
 
         if reply is not None:
             return reply

@@ -197,7 +197,15 @@ _OWN_STATE = re.compile(
     r"ram|disk|storage|files?|folders?|downloads|desktop|list|reminders?|timer|"
     r"calendar|schedule|notes?|name|emails?|messages?)\b"
     r"|\b(?:do|did|am|have) i\b"
-    r"|\bbattery\b.*\b(?:left|remaining)\b",
+    r"|\bbattery\b.*\b(?:left|remaining)\b"
+    # Whatever the question is about, "my favourite anime" is a fact about
+    # the person and only they or EON's memory can answer it.
+    r"|\b(?:what|which|who|where|when)(?:'s|s| is| are| was| were)?\s+my\b"
+    r"|\b(?:do|did|can|could) you (?:know|remember|recall)\b.*\bmy\b"
+    # And about EON itself, or the machine it is running on.
+    r"|\b(?:are|r) (?:you|u)\b|\byour (?:name|age|birthday|creator|maker|purpose)\b"
+    r"|\bwho (?:made|created|built|developed) you\b"
+    r"|\bof (?:the|my) (?:laptop|phone|pc|computer)\b",
     re.IGNORECASE,
 )
 # "How do I fix my wifi" is about their machine, but the web can help.

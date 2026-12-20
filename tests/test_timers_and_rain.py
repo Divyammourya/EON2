@@ -97,7 +97,12 @@ def test_the_chance_of_rain_is_answered(tomorrow):
 @pytest.mark.parametrize(
     "text, skip",
     [("how much the power battery is left", True), ("what is in my downloads", True),
-     ("how do i fix my wifi", False), ("who is the president of france", False)],
+     ("how do i fix my wifi", False), ("who is the president of france", False),
+     ("what is my favourite anime", True), ("what is my fav color?", True),
+     ("do you remember my birthday", True), ("how old are you?", True),
+     ("who made you", True), ("is that the battery of the laptop or of the phone?", True),
+     ("who is the best anime character", False), ("what is the capital of india", False),
+     ("how old is the moon", False)],
 )
 def test_personal_questions_stay_off_the_web(text, skip):
     assert _about_own_state(text) is skip

@@ -23,7 +23,7 @@ SHOW_SECONDS = 10.0
 #: How long an asked-for date stays on the panel.
 DATE_SECONDS = 15.0
 
-_LEAD = r"^\W*(?:(?:hey|ok|okay)\s+)?(?:eon\b\W*)?(?:(?:can|could|will|would) you\s+)?(?:please\s+)?"
+_LEAD = r"^\W*(?:(?:and|also|so|then|well)\W+)?(?:(?:hey|ok|okay)\s+)?(?:eon\b\W*)?(?:(?:can|could|will|would) you\s+)?(?:please\s+)?"
 _TAIL = r"(?:\s+(?:please|now|right now|eon|sir))*\W*$"
 
 

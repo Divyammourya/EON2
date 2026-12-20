@@ -59,7 +59,7 @@ def test_asking_for_the_battery_answers_and_shows_it():
     reply = power.handle("how much battery do i have?", lambda: (64, True), feed)
     feed.apply_to(body)
 
-    assert reply == "The battery is at 64 percent and plugged in, sir."
+    assert reply == "The laptop battery is at 64 percent and plugged in, sir."
     assert body.current is BodyDisplay.BATTERY
     assert power.handle("why does my battery drain", lambda: (64, True), feed) is None
 

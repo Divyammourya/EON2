@@ -54,4 +54,4 @@ def handle(text: str, reader: BatteryReader | None, feed: BodyFeed | None) -> st
         )
 
     state = " and plugged in" if charging else ""
-    return f"The battery is at {percent} percent{state}, sir."
+    return f"The laptop battery is at {percent} percent{state}, sir."

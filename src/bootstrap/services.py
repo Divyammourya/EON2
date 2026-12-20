@@ -62,6 +62,7 @@ from src.modules.perception import PerceptionManager
 from src.modules.vision.config import VisionConfig
 from src.modules.vision.manager import VisionManager
 
+from src.modules.identity.age import EonAge
 from src.modules.identity.manager import IdentityManager
 from src.modules.identity.personality import PERSONALITY_PRESETS
 
@@ -227,6 +228,7 @@ def register_services(
             battery_reader=read_battery,
             body_feed=body_feed,
             timer_display=timer_display,
+            eon_age=EonAge(),
         ),
         max_history_messages=memory_max_messages,
         keep_recent_messages=memory_keep_recent,
