@@ -28,6 +28,7 @@ from src.modules.voice.models import (
 )
 from src.modules.voice.speaker import Speaker
 from src.modules.voice.speaker_id import SpeakerIdentifier
+from src.modules.voice.wav import wav_to_playback_pcm
 
 import threading
 from collections.abc import Callable
@@ -787,9 +788,9 @@ class VoiceService:
 
     def _decode_wav_to_pcm(self, wav_bytes: bytes) -> bytes:
         """
-        Extract raw PCM frames from a WAV container.
-        """
-        buffer = io.BytesIO(wav_bytes)
+        Convert a WAV file to the speaker's raw PCM format.
 
-        with wave.open(buffer, "rb") as wav_file:
-            return wav_file.readframes(wav_file.getnframes())
+        The WAV's own sample rate is honoured; the result is mono
+        16-bit audio at the configured speaker rate.
+        """
+        return wav_to_playback_pcm(wav_bytes, self._config.sample_rate_hz)
