@@ -32,6 +32,7 @@ Requires: Python 3.12+ (no extra packages)
 
 from __future__ import annotations
 
+import json
 import os
 import random
 import re
@@ -412,6 +413,11 @@ class MusicTool(Tool):
             )
 
         self._last_played = path
+        try:  # for the room's music player
+            Path("data").mkdir(exist_ok=True)
+            Path("data/last_played.json").write_text(json.dumps({"name": path.stem}), encoding="utf-8")
+        except OSError:
+            pass
         return ToolResult(success=True, message=message)
 
     def _search(self, request: str) -> ToolResult:

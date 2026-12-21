@@ -15,9 +15,9 @@
   "email_enabled": true,
   "messaging_enabled": true,
   "messaging_provider": "telegram",
-  "weather_location_name": null,
-  "weather_latitude": null,
-  "weather_longitude": null,
+  "weather_location_name": "Jhunaiya",
+  "weather_latitude": 28.6951,
+  "weather_longitude": 79.0958,
 
   "location_auto_detect": true,
   "location_cache_hours": 24,

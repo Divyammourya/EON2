@@ -61,6 +61,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from src.api.room import room_state
 from src.modules.identity.mood import reaction_payload
 from src.modules.tools.utility.reminders import ReminderStore
 
@@ -239,6 +240,11 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, PAGE_PATH.read_bytes(), "text/html; charset=utf-8")
             return
 
+        if self.path == "/room":
+            page = PAGE_PATH.with_name("room.html")
+            self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+            return
+
         if self.path == "/hologram.js":
             self._send(200, HOLOGRAM_PATH.read_bytes(), "text/javascript; charset=utf-8")
             return
@@ -262,7 +268,19 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._authorised():
             return
 
-        if self.path == "/login":
+        local = self.client_address[0] in ("127.0.0.1", "::1")
+
+        # The room polls from anywhere; only other devices count as a phone.
+        if not local:
+            self.server.phone_seen = time.monotonic()
+
+        if self.path == "/room":
+            state = room_state()
+            state["coding"] = bool(self.server.coding_check and self.server.coding_check())
+            seen = self.server.phone_seen
+            state["phone"] = seen is not None and time.monotonic() - seen < 60
+            self._json(200, state)
+        elif self.path == "/login":
             self._json(200, {"ok": True})
         elif self.path == "/reminders":
             self._json(200, {"due": ReminderStore().take_due("phone")})
@@ -371,6 +389,8 @@ class _Server(ThreadingHTTPServer):
     listen_handler: Callable[[bytes], dict] | None = None
     speak_handler: Callable[[str], bytes] | None = None
     passcode: str = ""
+    phone_seen: float | None = None
+    coding_check: Callable[[], bool] | None = None
 
 
 class EonApiServer:
@@ -452,6 +472,10 @@ class EonApiServer:
     def set_speak_handler(self, handler: Callable[[str], bytes]) -> None:
         """Sets what turns text into WAV bytes for the phone to play."""
         self._server.speak_handler = handler
+
+    def set_coding_check(self, check: Callable[[], bool]) -> None:
+        """Tells the room whether coding mode is on."""
+        self._server.coding_check = check
 
     def start(self) -> None:
         """Serves in the background; returns immediately."""
