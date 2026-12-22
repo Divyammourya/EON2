@@ -405,7 +405,6 @@ def _run_console(app) -> None:
         api.set_ask_handler(ask_from_phone)
         api.set_listen_handler(listen_from_phone)
         api.set_speak_handler(speak_for_phone)
-        api.set_coding_check(lambda: app.coding.active)
         api.start()
         print("Phone access is on — open https://<your-laptop-ip>:8000")
     except Exception as exc:
