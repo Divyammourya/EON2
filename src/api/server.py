@@ -80,6 +80,10 @@ PAGE_PATH = Path(__file__).with_name("phone.html")
 #: The phone's copy of EON's face, drawn on a canvas.
 HOLOGRAM_PATH = Path(__file__).with_name("hologram.js")
 
+#: EON's room: a 2D scene around the face, filled with live data.
+ROOM_PATH = Path(__file__).with_name("room.html")
+ROOM_SCRIPT_PATH = Path(__file__).with_name("room.js")
+
 #: Where a generated passcode is kept. ``data/`` is ignored by git.
 DEFAULT_PASSCODE_PATH = "data/phone_passcode.txt"
 
@@ -243,6 +247,18 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, HOLOGRAM_PATH.read_bytes(), "text/javascript; charset=utf-8")
             return
 
+        if self.path == "/room":
+            self._send(200, ROOM_PATH.read_bytes(), "text/html; charset=utf-8")
+            return
+
+        if self.path == "/room.js":
+            self._send(200, ROOM_SCRIPT_PATH.read_bytes(), "text/javascript; charset=utf-8")
+            return
+
+        if self.path == "/state":
+            self._send_state()
+            return
+
         if self.path == "/manifest.webmanifest":
             body = json.dumps(_MANIFEST).encode("utf-8")
             self._send(200, body, "application/manifest+json")
@@ -253,6 +269,22 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         self._send(404, b"not found", "text/plain; charset=utf-8")
+
+    def _send_state(self) -> None:
+        """Answers the room's poll with everything on its walls."""
+        if not self._authorised():
+            return
+
+        provider = getattr(self.server, "state_provider", None)
+
+        if provider is None:
+            self._json(503, {"error": "The room has nothing to show yet."})
+            return
+
+        try:
+            self._json(200, provider())
+        except Exception as error:  # noqa: BLE001 - report rather than drop the connection
+            self._json(500, {"error": f"Could not read the room: {error}"})
 
     def do_POST(self) -> None:  # noqa: N802 - name fixed by BaseHTTPRequestHandler
         # Read before answering: closing with an unread body can reset
@@ -370,6 +402,7 @@ class _Server(ThreadingHTTPServer):
     ask_handler: Callable[[str], str] | None = None
     listen_handler: Callable[[bytes], dict] | None = None
     speak_handler: Callable[[str], bytes] | None = None
+    state_provider: Callable[[], dict] | None = None
     passcode: str = ""
 
 
@@ -448,6 +481,10 @@ class EonApiServer:
         here — headerless PCM is wrapped by the server first.
         """
         self._server.listen_handler = handler
+
+    def set_state_provider(self, provider: Callable[[], dict]) -> None:
+        """Sets what the room page reads: a snapshot of live facts."""
+        self._server.state_provider = provider
 
     def set_speak_handler(self, handler: Callable[[str], bytes]) -> None:
         """Sets what turns text into WAV bytes for the phone to play."""

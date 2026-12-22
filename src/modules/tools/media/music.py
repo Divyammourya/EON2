@@ -39,6 +39,7 @@ import subprocess
 import sys
 import webbrowser
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -354,6 +355,15 @@ class MusicTool(Tool):
         self._opener = opener or webbrowser.open
         self._search_url = search_url
         self._last_played: Path | None = None
+        self._last_played_at: datetime | None = None
+
+    @property
+    def last_played(self) -> tuple[str, datetime] | None:
+        """The last local song started, as ``(title, when)``, or ``None``."""
+        if self._last_played is None or self._last_played_at is None:
+            return None
+
+        return self._last_played.stem, self._last_played_at
 
     @property
     def name(self) -> str:
@@ -412,6 +422,7 @@ class MusicTool(Tool):
             )
 
         self._last_played = path
+        self._last_played_at = datetime.now()
         return ToolResult(success=True, message=message)
 
     def _search(self, request: str) -> ToolResult:

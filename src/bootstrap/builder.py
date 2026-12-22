@@ -139,6 +139,9 @@ class ApplicationBuilder:
             coding.root,
         )
 
+        room = container.get("room")
+        room.sources.coding = lambda: coding.active
+
         return Application(
             engine=engine,
             conversation=conversation,
@@ -148,4 +151,6 @@ class ApplicationBuilder:
             briefing=briefing,
             coding_window=coding_window,
             coding=coding,
+            room=room,
+            activity=container.get("activity"),
         )

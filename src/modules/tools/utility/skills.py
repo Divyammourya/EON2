@@ -15,6 +15,8 @@ Requires: Python 3.12+
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from src.modules.identity.age import EonAge
 from src.modules.tools.utility import (
     about_eon,
@@ -63,6 +65,20 @@ class LocalSkills:
     def enabled(self) -> bool:
         """Whether local skills are switched on."""
         return self._enabled
+
+    # ---- read-only views, for the room's wall screens ------------------
+
+    def upcoming_reminders(self, limit: int = 8) -> list[tuple[datetime, str]]:
+        """The next reminders, soonest first."""
+        return self._reminders.pending()[:limit]
+
+    def all_lists(self) -> dict[str, list[str]]:
+        """Every list and what is on it."""
+        return self._store.all()
+
+    def timer_status(self) -> tuple[float, float, bool]:
+        """``(seconds left, seconds in total, cancelled)`` for the timer."""
+        return self._timer.remaining(), self._timer.total, self._timer.cancelled
 
     def answer(self, text: str) -> str | None:
         """Returns a direct answer for ``text``, or None.

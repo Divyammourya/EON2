@@ -80,6 +80,14 @@ class MemoryStore(ABC):
         Search for matching memories.
         """
 
+    def recent(self, limit: int = 8) -> list[MemoryEntry]:
+        """The newest long-term memories, newest first.
+
+        Not abstract: a store that cannot list its contents simply has
+        nothing to show, and everything else keeps working.
+        """
+        return []
+
     @abstractmethod
     def clear(self) -> None:
         """

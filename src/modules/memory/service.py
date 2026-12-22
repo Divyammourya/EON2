@@ -89,6 +89,10 @@ class MemoryService:
         """
         return self._store.search(query)
 
+    def recent(self, limit: int = 8) -> list[MemoryEntry]:
+        """The newest long-term memories, newest first."""
+        return self._store.recent(limit)
+
     def clear(self) -> None:
         """
         Remove every stored memory.

@@ -12,6 +12,7 @@ from src.modules.voice.exceptions import VoiceError
 from src.modules.voice.service import VoiceService
 from src.modules.workspace.workspaces.coding.mode import parse_coding_request
 from src.api.server import EonApiServer
+from src.modules.actions.activity_summary import summarise
 
 
 try:
@@ -117,10 +118,20 @@ def show_outcome(app, reply: str) -> None:
         app.hologram.set_outcome(outcome)
 
 
+def record_activity(app, user_message: str, reply: str) -> None:
+    """Writes one exchange to the activity log, as a kind and never as text."""
+    if app.activity is None or not reply:
+        return
+
+    kind, summary, success = summarise(user_message, reply)
+    app.activity.record(kind, summary, success=success)
+
+
 def react_to_exchange(app, user_message: str, reply: str) -> None:
     """Both reactions at once, for replies that arrive whole."""
     show_feeling(app, user_message)
     show_outcome(app, reply)
+    record_activity(app, user_message, reply)
 
 
 def stream_conversation_reply(
@@ -211,6 +222,7 @@ def stream_conversation_reply(
         # Also returns the face to idle when nothing was spoken.
         app.hologram.set_speaking(False)
         show_outcome(app, " ".join(spoken_sentences))
+        record_activity(app, user_message, " ".join(spoken_sentences))
         stop_event.set()
         print()
 
@@ -405,6 +417,7 @@ def _run_console(app) -> None:
         api.set_ask_handler(ask_from_phone)
         api.set_listen_handler(listen_from_phone)
         api.set_speak_handler(speak_for_phone)
+        api.set_state_provider(app.room.snapshot)
         api.start()
         print("Phone access is on — open https://<your-laptop-ip>:8000")
     except Exception as exc:

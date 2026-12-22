@@ -4,7 +4,9 @@ EON Application.
 
 from __future__ import annotations
 
+from src.api.room_state import RoomState
 from src.core.engine import Engine
+from src.modules.actions.activity_log import ActivityLog
 from src.modules.briefing.morning import MorningBriefing
 from src.modules.conversation.manager import ConversationManager
 from src.modules.voice.service import VoiceService
@@ -26,6 +28,8 @@ class Application:
         briefing: MorningBriefing,
         coding_window: CodingWindowService,
         coding: CodingMode,
+        room: RoomState | None = None,
+        activity: ActivityLog | None = None,
     ) -> None:
 
         self.engine = engine
@@ -36,3 +40,5 @@ class Application:
         self.briefing = briefing
         self.coding_window = coding_window
         self.coding = coding
+        self.room = room
+        self.activity = activity

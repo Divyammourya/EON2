@@ -549,3 +549,30 @@ Ran a smoke test confirming: the JARVIS preset renders correctly into `system_pr
 ## Notes
 
 - The phone shows what the page itself knows: listening, thinking, speaking, the reply's mood and outcome. It does not mirror the desktop's weather, clock or timer panels; that would need a state feed from the laptop.
+
+---
+
+# EON's room (2D)
+
+A room around the hologram, opened from the phone page's **Room** button or at `/room`. The window shows the real sky for the real hour and weather; the walls show EON's real reminders, lists, timer, system load, memory and activity; the furniture reacts to what EON is doing.
+
+## New files
+
+- `src/api/room.html`, `src/api/room.js` — the scene. Wide screens get a four-column room with EON standing on the floor; narrow screens stack the same objects under a pinned EON. Click any screen to open it large. EON walks to the coding desk when coding mode is on and into the sleep pod when she is drowsy. The lights dim at night and while she sleeps, and flash when a timer or reminder rings.
+- `src/api/room_state.py` — `RoomSources` (where each fact comes from), `RoomState.snapshot()` (the JSON the page polls) and `CachedWeather` (weather refreshed on a background thread so a poll never waits for the network). A failing source is left out rather than failing the room.
+- `src/modules/tools/utility/system_stats.py` — CPU and RAM load with no extra package (Win32 calls, `/proc` on Linux).
+- `src/modules/actions/activity_summary.py` — files an exchange as a kind and a short line ("Checked the weather"), never repeating what was said.
+- Tests: `tests/test_room.py`.
+
+## Edited files
+
+- `src/api/server.py` — `GET /room`, `/room.js` (public, like the phone page) and `GET /state` (needs the passcode); `set_state_provider`.
+- `src/bootstrap/services.py` — builds one `LocalSkills`, the weather tool and the music tool as named objects so the room can read them; registers `room` and `activity`. `builder.py` adds the coding-mode source once coding mode exists; `application.py` carries `room` and `activity`.
+- `main.py` — hands `room.snapshot` to the server and records each exchange in the activity log (`data/activity.jsonl`; the log existed but nothing wrote to it).
+- Read-only accessors: `ListStore.all`, `LocalSkills.upcoming_reminders/all_lists/timer_status`, `MusicTool.last_played`, `MemoryStore.recent` (SQLite implementation lists long-term and knowledge memories, newest first).
+- `src/api/phone.html` — a Room button in the header.
+
+## Notes
+
+- The room is read-mostly: the chat bar sends text and shows the reply in a speech bubble; voice stays on the phone page.
+- CPU and RAM use Win32 calls on Windows. That path could not be run where this was written, so if the System screen shows no CPU or Memory, that reader is the place to look.

@@ -230,6 +230,10 @@ class ListStore:
         """The items on a list, oldest first."""
         return list(self._lists.get(name, []))
 
+    def all(self) -> dict[str, list[str]]:
+        """Every list and its items, as copies the caller may keep."""
+        return {name: list(items) for name, items in self._lists.items()}
+
     def add(self, name: str, item: str) -> bool:
         """Adds an item. Returns False if it was already there."""
         existing = self._lists.setdefault(name, [])

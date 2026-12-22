@@ -68,6 +68,9 @@ from src.modules.identity.personality import PERSONALITY_PRESETS
 
 from src.modules.tools.knowledge.web_search import WebSearchClient
 from src.modules.tools.media.music import MusicTool
+from src.modules.tools.utility.system_stats import SystemStats
+from src.modules.actions.activity_log import ActivityLog
+from src.api.room_state import CachedWeather, RoomSources, RoomState
 from src.modules.tools.registry import ToolRegistry
 from src.modules.tools.utility.lists import DEFAULT_LISTS_PATH, ListStore
 from src.modules.tools.utility.skills import LocalSkills
@@ -205,7 +208,12 @@ def register_services(
     body_feed = BodyFeed()
     timer_display = TimerDisplay()
 
+    # The room's window reads the same weather the hologram shows, and
+    # fetches its own when nobody has asked for a while.
+    room_weather = CachedWeather(lambda: weather_tool.current_readings())
+
     def show_weather(readings) -> None:
+        room_weather.update(readings)
         body_feed.put(
             lambda body: body.set_weather(
                 f"{readings.temperature_c:.0f}\u00b0",
@@ -215,21 +223,23 @@ def register_services(
             )
         )
 
+    local_skills = LocalSkills(
+        store=ListStore(skills_lists_path),
+        enabled=skills_enabled,
+        clock_display=clock_display,
+        battery_reader=read_battery,
+        body_feed=body_feed,
+        timer_display=timer_display,
+        eon_age=EonAge(),
+    )
+
     brain = Brain(
         identity=identity,
         knowledge=WebSearchClient(
             enabled=web_grounding_enabled,
             max_results=web_grounding_max_results,
         ),
-        skills=LocalSkills(
-            store=ListStore(skills_lists_path),
-            enabled=skills_enabled,
-            clock_display=clock_display,
-            battery_reader=read_battery,
-            body_feed=body_feed,
-            timer_display=timer_display,
-            eon_age=EonAge(),
-        ),
+        skills=local_skills,
         max_history_messages=memory_max_messages,
         keep_recent_messages=memory_keep_recent,
     )
@@ -343,12 +353,11 @@ def register_services(
         ", ".join(music_folders) if music_folders else "~/Music, ~/Downloads",
     )
 
-    tools.register(
-        MusicTool(
-            folders=music_folders,
-            enabled=music_enabled,
-        )
+    music_tool = MusicTool(
+        folders=music_folders,
+        enabled=music_enabled,
     )
+    tools.register(music_tool)
 
     weather_location_name = config.get("weather_location_name") if config is not None else None
     weather_latitude = config.get("weather_latitude") if config is not None else None
@@ -377,9 +386,8 @@ def register_services(
             config.get("location_cache_path") or "data/location.json"
         )
 
-    tools.register(
-        WeatherTool(**weather_tool_kwargs, on_readings=show_weather)
-    )
+    weather_tool = WeatherTool(**weather_tool_kwargs, on_readings=show_weather)
+    tools.register(weather_tool)
 
     integrations_config = IntegrationsConfig.from_env(
         calendar_enabled=bool(config.get("calendar_enabled")) if config is not None else True,
@@ -723,6 +731,27 @@ def register_services(
 
 
 
+    activity_log = ActivityLog()
+    system_stats = SystemStats()
+
+    # What EON's room shows. Coding mode is built later, by the
+    # application builder, which fills in its source.
+    room_state = RoomState(
+        RoomSources(
+            weather=room_weather.get,
+            timer=local_skills.timer_status,
+            reminders=local_skills.upcoming_reminders,
+            lists=local_skills.all_lists,
+            battery=read_battery,
+            system=system_stats.read,
+            memories=lambda limit: [m.content for m in memory_service.recent(limit)],
+            activity=activity_log.recent,
+            music=lambda: music_tool.last_played,
+        )
+    )
+
+    container.register("room", room_state)
+    container.register("activity", activity_log)
     container.register("history", history)
     container.register("brain", brain)
     container.register("identity", identity)

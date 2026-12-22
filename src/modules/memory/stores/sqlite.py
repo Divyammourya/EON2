@@ -570,6 +570,41 @@ class SQLiteMemoryStore(MemoryStore):
         """
         return raw_phrase.strip().lower()
 
+    def recent(self, limit: int = 8) -> list[MemoryEntry]:
+        """The newest things remembered for the long term, newest first.
+
+        Conversation and working memory are left out: they are the
+        running chat, not what EON has learned about the person.
+        """
+        assert self._connection is not None
+
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT id, type, importance, content, created_at
+                FROM memories
+                WHERE type IN (?, ?)
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    MemoryType.LONG_TERM.value,
+                    MemoryType.KNOWLEDGE.value,
+                    max(1, int(limit)),
+                ),
+            ).fetchall()
+
+        return [
+            MemoryEntry(
+                id=UUID(row["id"]),
+                content=row["content"],
+                memory_type=MemoryType(row["type"]),
+                importance=MemoryImportance(row["importance"]),
+                created_at=datetime.fromisoformat(row["created_at"]),
+            )
+            for row in rows
+        ]
+
     def clear(self) -> None:
         raise NotImplementedError
 
