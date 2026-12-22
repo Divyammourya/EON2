@@ -13,6 +13,7 @@ Endpoints
 ---------
 ``GET  /``        The page the phone opens (``phone.html``), with its
                   manifest and icons.
+``GET  /sanctuary`` The interactive Three.js 3D room.
 ``POST /login``   Checks the passcode, nothing else.
 ``POST /reminders``  Reminders now due that the phone has not shown.
 ``POST /ask``     ``{"text": "..."}`` -> ``{"reply": "..."}``
@@ -82,6 +83,8 @@ HOLOGRAM_PATH = Path(__file__).with_name("hologram.js")
 
 #: EON's room: a 2D scene around the face, filled with live data.
 ROOM_PATH = Path(__file__).with_name("room.html")
+#: The interactive Three.js Sanctuary, kept separate from the live-data room.
+SANCTUARY_PATH = Path(__file__).with_name("eon_room.html")
 ROOM_SCRIPT_PATH = Path(__file__).with_name("room.js")
 
 #: Where a generated passcode is kept. ``data/`` is ignored by git.
@@ -249,6 +252,10 @@ class _Handler(BaseHTTPRequestHandler):
 
         if self.path == "/room":
             self._send(200, ROOM_PATH.read_bytes(), "text/html; charset=utf-8")
+            return
+
+        if self.path == "/sanctuary":
+            self._send(200, SANCTUARY_PATH.read_bytes(), "text/html; charset=utf-8")
             return
 
         if self.path == "/room.js":

@@ -312,6 +312,13 @@ def test_the_room_page_and_script_need_no_passcode(address):
     assert status == 200 and b"/state" in script
 
 
+def test_the_3d_sanctuary_is_served_without_a_passcode(address):
+    status, page = get(address + "/sanctuary")
+    assert status == 200
+    assert b"EON's Sanctuary" in page
+    assert b"from 'three'" in page
+
+
 def test_the_live_state_needs_the_passcode(address):
     assert get(address + "/state")[0] == 401
     assert get(address + "/state", "wrong")[0] == 401
