@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EON's Sanctuary</title>
+<style>
+  /* ------------------------------------------------------------------
+     Page chrome. Everything visual is drawn by Three.js in the canvas;
+     the only HTML on top is the caption in the corner.
+     ------------------------------------------------------------------ */
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #04060c;
+    overflow: hidden;
+  }
+  canvas { display: block; }
+
+  #caption {
+    position: fixed;
+    left: 26px;
+    bottom: 22px;
+    pointer-events: none;          /* never blocks dragging the scene */
+    user-select: none;
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  #caption h1 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: #e2f8ff;
+    text-shadow: 0 0 18px rgba(80, 220, 240, 0.55), 0 2px 10px rgba(0, 0, 0, 0.9);
+  }
+  #caption p {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: #93c3d3;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+  }
+
+  /* Shown only if something goes wrong (no WebGL, or the CDN is blocked). */
+  #fallback {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    background: radial-gradient(circle at 50% 45%, #0b1524 0%, #04060c 75%);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: #cfe9f2;
+    text-align: center;
+  }
+  #fallback .box { max-width: 520px; }
+  #fallback h2 {
+    margin: 0 0 12px;
+    font-size: 18px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #8fe8f4;
+  }
+  #fallback p { margin: 0; font-size: 14px; line-height: 1.6; color: #9fbccb; }
+</style>
+</head>
+<body>
+
+<div id="caption">
+  <h1>EON's Sanctuary</h1>
+  <p>Drag to orbit &nbsp;·&nbsp; Scroll to zoom</p>
+</div>
+
+<div id="fallback">
+  <div class="box">
+    <h2>EON could not start</h2>
+    <p id="fallbackMsg">Something went wrong.</p>
+  </div>
+</div>
+
+<!--
+  Three.js is loaded straight from a CDN as an ES module.
+  The import map lets us write `import ... from 'three'` below.
+  No build step, no local files.
+-->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ==================================================================
+   0. ERROR HANDLING
+   If WebGL is missing, or the CDN is unreachable, we show a plain
+   readable message instead of a blank screen.
+   ================================================================== */
+
+let sceneStarted = false;
+
+function showFallback(message) {
+  const box = document.getElementById('fallback');
+  const msg = document.getElementById('fallbackMsg');
+  if (msg) msg.textContent = message;
+  if (box) box.style.display = 'flex';
+}
+
+function webglIsAvailable() {
+  try {
+    const testCanvas = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext &&
+      (testCanvas.getContext('webgl2') || testCanvas.getContext('webgl')));
+  } catch (err) {
+    return false;
+  }
+}
+
+// If the module never finishes loading (blocked CDN), say so after 10s.
+window.setTimeout(() => {
+  if (!sceneStarted) {
+    showFallback('Three.js could not be loaded. Check your internet connection and reload the page.');
+  }
+}, 10000);
+
+window.addEventListener('error', (event) => {
+  if (!sceneStarted) {
+    showFallback('EON could not start: ' + (event.message || 'unknown error') +
+      '. Open this file in a modern browser (Chrome, Edge, Firefox or Safari).');
+  }
+});
+
+/* ==================================================================
+   1. PALETTE
+   One place to change the mood of the whole room.
+   ================================================================== */
+
+const PALETTE = {
+  roomWall:   0x0a1120,   // midnight-blue wall shell
+  roomFloor:  0x080e1a,   // near-black reflective floor
+  cyan:       0x5fe6f0,   // main hologram / accent cyan
+  cyanDeep:   0x1f7f92,   // dimmer cyan for surfaces
+  cyanDim:    0x0d3f4a,
+  violet:     0x6b5ad0,   // used sparingly only
+  eonBody:    0x0d3c43,   // dark teal body fill from the character sheet
+  eonFill:    0x9ff2f8,   // bright cyan outline from the character sheet
+  fog:        0x060b14
+};
+
+const ROOM_RADIUS = 16;    // the room is a big cylinder
+const ROOM_HEIGHT = 7;
+
+/* ==================================================================
+   2. SMALL HELPERS
+   ================================================================== */
+
+const clock = new THREE.Clock();
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+// Wrap a <canvas> in a Three.js texture with sensible defaults.
+function makeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true } = {}) {
+  const tex = new THREE.CanvasTexture(canvas);
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Standard (lit) material with a quiet env-map response by default.
+function standardMat(options) {
+  return new THREE.MeshStandardMaterial(Object.assign({ envMapIntensity: 0.5 }, options));
+}
+
+// Glowing material: unaffected by lights, used for every "emissive" surface.
+function glowMat(color, opacity = 1, additive = true) {
+  return new THREE.MeshBasicMaterial({
+    color: color,
+    transparent: opacity < 1 || additive,
+    opacity: opacity,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    depthWrite: false,
+    toneMapped: false
+  });
+}
+
+/* Rounded rectangle as a THREE.Shape (used for EON's body and torso).
+   w/h are the full width and height, r is the corner radius. */
+function roundedRectShape(w, h, r) {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+// Same rounded rectangle as a hole-friendly THREE.Path.
+function roundedRectPath(w, h, r) {
+  const p = new THREE.Path();
+  const x = -w / 2, y = -h / 2;
+  p.moveTo(x + r, y);
+  p.lineTo(x + w - r, y);
+  p.quadraticCurveTo(x + w, y, x + w, y + r);
+  p.lineTo(x + w, y + h - r);
+  p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  p.lineTo(x + r, y + h);
+  p.quadraticCurveTo(x, y + h, x, y + h - r);
+  p.lineTo(x, y + r);
+  p.quadraticCurveTo(x, y, x + r, y);
+  return p;
+}
+
+/* A "picture frame": the rounded rectangle outline of EON, as a flat ring.
+   Outer edge is w+2t, inner edge is w, so the visible line is t thick. */
+function roundedRectRingShape(w, h, r, t) {
+  const shape = roundedRectShape(w + 2 * t, h + 2 * t, r + t);
+  shape.holes.push(roundedRectPath(w, h, r));
+  return shape;
+}
+
+/* ==================================================================
+   3. PROCEDURAL TEXTURES
+   Every image in the scene is drawn here with the 2D canvas API.
+   No external files, no external fonts.
+   ================================================================== */
+
+/* ---- 3a. The panoramic cityscape outside the window ---- */
+function makeSkyTexture() {
+  const W = 2048, H = 1024;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+
+  // Dusk sky: deep indigo at the top, violet and rose near the horizon.
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0.00, '#060a1a');
+  sky.addColorStop(0.28, '#101538');
+  sky.addColorStop(0.50, '#221c4e');
+  sky.addColorStop(0.66, '#452a66');
+  sky.addColorStop(0.76, '#7b3f72');
+  sky.addColorStop(0.84, '#b0607f');
+  sky.addColorStop(0.88, '#4e2a4c');
+  sky.addColorStop(1.00, '#0b0a18');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+
+  // Stars, fading out toward the brighter horizon.
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H * 0.62;
+    const fade = 1 - y / (H * 0.62);
+    g.globalAlpha = (0.15 + Math.random() * 0.85) * fade;
+    g.fillStyle = Math.random() > 0.8 ? '#cfe4ff' : '#ffffff';
+    g.beginPath();
+    g.arc(x, y, 0.6 + Math.random() * 1.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+
+  // Moon with a soft halo.
+  const mx = W * 0.63, my = H * 0.20, mr = 34;
+  const halo = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 7);
+  halo.addColorStop(0.0, 'rgba(226,238,255,0.55)');
+  halo.addColorStop(0.25, 'rgba(190,205,255,0.16)');
+  halo.addColorStop(1.0, 'rgba(140,150,220,0)');
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(mx, my, mr * 7, 0, Math.PI * 2);
+  g.fill();
+
+  g.fillStyle = '#eef4ff';
+  g.beginPath();
+  g.arc(mx, my, mr, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(198,212,236,0.5)';
+  g.beginPath(); g.arc(mx - 11, my - 9, 8, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(mx + 10, my + 7, 6, 0, Math.PI * 2); g.fill();
+
+  // Light pollution glowing up off the city.
+  const haze = g.createLinearGradient(0, H * 0.60, 0, H * 0.92);
+  haze.addColorStop(0.0, 'rgba(160,90,150,0)');
+  haze.addColorStop(0.55, 'rgba(200,120,160,0.30)');
+  haze.addColorStop(1.0, 'rgba(255,180,190,0.08)');
+  g.fillStyle = haze;
+  g.fillRect(0, H * 0.60, W, H * 0.32);
+
+  /* One band of buildings. Called three times with different depths so the
+     skyline reads as a receding city rather than a flat wall. */
+  function cityLayer(baseline, maxHeight, minW, maxW, fill, windowColor, alpha) {
+    g.globalAlpha = alpha;
+    let x = -60;
+    while (x < W + 60) {
+      const bw = minW + Math.random() * (maxW - minW);
+      const bh = maxHeight * (0.30 + Math.random() * 0.70);
+      const top = baseline - bh;
+
+      g.fillStyle = fill;
+      g.fillRect(x, top, bw, bh + 4);
+
+      // Lit windows in a rough grid.
+      const cols = Math.max(1, Math.floor(bw / 10));
+      const rows = Math.max(1, Math.floor(bh / 14));
+      for (let cx = 0; cx < cols; cx++) {
+        for (let cy = 0; cy < rows; cy++) {
+          if (Math.random() > 0.38) continue;
+          g.globalAlpha = alpha * (0.25 + Math.random() * 0.75);
+          g.fillStyle = windowColor;
+          g.fillRect(x + 4 + cx * 10, top + 6 + cy * 14, 3.5, 5.5);
+        }
+      }
+      g.globalAlpha = alpha;
+
+      // Occasional spire with a red aircraft light.
+      if (Math.random() > 0.84) {
+        g.fillStyle = fill;
+        g.fillRect(x + bw * 0.45, top - bh * 0.32, 3, bh * 0.32);
+        g.fillStyle = '#ff9db8';
+        g.beginPath();
+        g.arc(x + bw * 0.45 + 1.5, top - bh * 0.32, 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      x += bw + 2 + Math.random() * 7;
+    }
+    g.globalAlpha = 1;
+  }
+
+  cityLayer(H * 0.87, H * 0.26, 26, 62, '#3b3268', 'rgba(150,220,255,1)', 0.50); // far
+  cityLayer(H * 0.93, H * 0.34, 30, 72, '#221d44', 'rgba(170,235,255,1)', 0.85); // mid
+  cityLayer(H * 1.02, H * 0.46, 36, 92, '#0e0b1c', 'rgba(205,246,255,1)', 1.00); // near
+
+  // A few flying vehicles drifting between the towers.
+  for (let i = 0; i < 16; i++) {
+    const x = Math.random() * W;
+    const y = H * (0.52 + Math.random() * 0.28);
+    g.strokeStyle = 'rgba(180,240,255,' + (0.35 + Math.random() * 0.5) + ')';
+    g.lineWidth = 2 + Math.random() * 2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 14 + Math.random() * 22, y);
+    g.stroke();
+  }
+
+  return makeTexture(c, { repeatX: 1, repeatY: 1 });
+}
+
+/* ---- 3b. A faint code editor, used on the desk monitors ---- */
+function makeCodeTexture() {
+  const W = 512, H = 320;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+
+  g.fillStyle = 'rgba(3,13,20,0.92)';
+  g.fillRect(0, 0, W, H);
+
+  // Window bar with three dots.
+  g.fillStyle = 'rgba(90,220,240,0.10)';
+  g.fillRect(0, 0, W, 22);
+  const dots = ['#ff7b8a', '#ffd479', '#6ff0c8'];
+  dots.forEach((col, i) => {
+    g.fillStyle = col;
+    g.globalAlpha = 0.75;
+    g.beginPath(); g.arc(14 + i * 14, 11, 3.5, 0, Math.PI * 2); g.fill();
+  });
+  g.globalAlpha = 1;
+
+  // Line numbers + code lines.
+  g.font = '12px monospace';
+  const indentColour = 'rgba(110,190,210,0.35)';
+  const colours = ['rgba(120,232,208,0.95)', 'rgba(96,206,232,0.95)',
+                   'rgba(158,140,255,0.85)', 'rgba(226,240,255,0.85)',
+                   'rgba(255,196,150,0.8)'];
+  let y = 42;
+  for (let i = 1; i <= 19; i++) {
+    g.fillStyle = indentColour;
+    g.fillText(String(i).padStart(2, ' '), 8, y);
+
+    let x = 34 + Math.floor(Math.random() * 3) * 14;
+    const segments = 1 + Math.floor(Math.random() * 3);
+    for (let s = 0; s < segments; s++) {
+      g.fillStyle = colours[Math.floor(Math.random() * colours.length)];
+      const w = 18 + Math.random() * 90;
+      g.globalAlpha = 0.55 + Math.random() * 0.45;
+      g.fillRect(x, y - 8, w, 5);
+      x += w + 8;
+    }
+    y += 14;
+    if (y > H - 12) break;
+  }
+  g.globalAlpha = 1;
+
+  // Soft vignette so the panel edges fade out.
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+
+  return makeTexture(c);
+}
+
+/* ---- 3c. A memory / knowledge panel for the wall ---- */
+function makePanelTexture(seed) {
+  const W = 384, H = 256;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+
+  g.fillStyle = 'rgba(6,20,30,0.85)';
+  g.fillRect(0, 0, W, H);
+
+  // Header strip.
+  g.fillStyle = 'rgba(95,230,240,0.16)';
+  g.fillRect(0, 0, W, 30);
+  g.fillStyle = 'rgba(170,245,255,0.9)';
+  g.fillRect(14, 11, 8, 8);                       // little icon square
+  g.fillStyle = 'rgba(190,245,255,0.75)';
+  g.fillRect(30, 13, 70 + seed * 12, 5);          // title bar
+
+  // Rows of "data".
+  let y = 48;
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = 'rgba(120,215,235,0.55)';
+    g.fillRect(14, y, 46 + Math.random() * 60, 4);
+    g.fillStyle = 'rgba(95,230,240,0.18)';
+    g.fillRect(14, y + 8, W - 28, 3);
+    g.fillStyle = 'rgba(120,232,240,0.55)';
+    g.fillRect(14, y + 8, (W - 28) * (0.2 + Math.random() * 0.7), 3);
+    y += 22;
+  }
+
+  // A small sparkline along the bottom.
+  g.strokeStyle = 'rgba(120,240,255,0.85)';
+  g.lineWidth = 2;
+  g.beginPath();
+  for (let i = 0; i <= 20; i++) {
+    const px = 14 + i * ((W - 28) / 20);
+    const py = H - 20 - Math.sin(i * 0.7 + seed) * 8 - Math.random() * 6;
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.stroke();
+
+  return makeTexture(c);
+}
+
+/* ---- 3d. A floating diagram for the research station ---- */
+function makeChartTexture(seed) {
+  const W = 384, H = 256;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+
+  g.fillStyle = 'rgba(5,18,26,0.8)';
+  g.fillRect(0, 0, W, H);
+
+  // Grid.
+  g.strokeStyle = 'rgba(110,200,220,0.12)';
+  g.lineWidth = 1;
+  for (let x = 24; x < W - 12; x += 28) {
+    g.beginPath(); g.moveTo(x, 24); g.lineTo(x, H - 34); g.stroke();
+  }
+  for (let y = 24; y < H - 30; y += 26) {
+    g.beginPath(); g.moveTo(24, y); g.lineTo(W - 12, y); g.stroke();
+  }
+
+  // Line chart.
+  g.strokeStyle = 'rgba(110,240,235,0.95)';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const px = 24 + i * ((W - 36) / 24);
+    const py = H - 40 - (Math.sin(i * 0.45 + seed) * 0.5 + 0.5) * 110 - Math.random() * 12;
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.stroke();
+
+  // Bars underneath.
+  for (let i = 0; i < 9; i++) {
+    const bh = 14 + Math.random() * 46;
+    g.fillStyle = 'rgba(120,200,255,' + (0.18 + Math.random() * 0.25) + ')';
+    g.fillRect(28 + i * 38, H - 34 - bh, 16, bh);
+  }
+
+  // Axis labels as dim ticks (no real text: keeps it "faint diagram").
+  g.fillStyle = 'rgba(150,230,245,0.5)';
+  g.fillRect(24, H - 30, W - 36, 2);
+
+  return makeTexture(c);
+}
+
+/* ---- 3e. Horizontal scan lines for the hologram ---- */
+function makeScanlineTexture() {
+  const W = 8, H = 64;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 4) {
+    g.fillStyle = 'rgba(180,255,255,0.55)';
+    g.fillRect(0, y, W, 1.4);
+  }
+  return makeTexture(c, { repeatX: 1, repeatY: 10 });
+}
+
+/* ---- 3e2. A cone of light: bright at the bottom, gone at the top ---- */
+function makeBeamTexture() {
+  const W = 64, H = 256;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0.00, 'rgba(150,240,255,0)');
+  grad.addColorStop(0.45, 'rgba(150,240,255,0.18)');
+  grad.addColorStop(0.80, 'rgba(170,245,255,0.30)');
+  grad.addColorStop(1.00, 'rgba(200,250,255,0.38)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  // soft horizontal falloff so the cone has no hard edges
+  const side = g.createLinearGradient(0, 0, W, 0);
+  side.addColorStop(0.0, 'rgba(0,0,0,1)');
+  side.addColorStop(0.5, 'rgba(0,0,0,0)');
+  side.addColorStop(1.0, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = side;
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
+  return makeTexture(c);
+}
+
+/* ---- 3f. Soft round glow, used by every sprite / particle ---- */
+function makeGlowTexture() {
+  const S = 128;
+  const c = makeCanvas(S, S);
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grad.addColorStop(0.0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.25, 'rgba(200,250,255,0.55)');
+  grad.addColorStop(0.6, 'rgba(120,220,240,0.16)');
+  grad.addColorStop(1.0, 'rgba(80,180,220,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  return makeTexture(c);
+}
+
+/* ---- 3g. EON's eye: cyan rounded rectangle, dark pupil, white catch-light ---- */
+function makeEyeTexture() {
+  const W = 128, H = 208;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+
+  const pad = 4;
+  const r = W * 0.34;
+
+  // Eye body, a soft vertical gradient.
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0.0, '#d6fbff');
+  grad.addColorStop(0.45, '#9ff0f4');
+  grad.addColorStop(1.0, '#5fc9d6');
+  const eyeShape = new Path2D();
+  // Rounded rectangle drawn by hand (Path2D.roundRect is not in every browser).
+  const x0 = pad, y0 = pad, x1 = W - pad, y1 = H - pad;
+  eyeShape.moveTo(x0 + r, y0);
+  eyeShape.lineTo(x1 - r, y0);
+  eyeShape.quadraticCurveTo(x1, y0, x1, y0 + r);
+  eyeShape.lineTo(x1, y1 - r);
+  eyeShape.quadraticCurveTo(x1, y1, x1 - r, y1);
+  eyeShape.lineTo(x0 + r, y1);
+  eyeShape.quadraticCurveTo(x0, y1, x0, y1 - r);
+  eyeShape.lineTo(x0, y0 + r);
+  eyeShape.quadraticCurveTo(x0, y0, x0 + r, y0);
+  eyeShape.closePath();
+  g.fillStyle = grad;
+  g.fill(eyeShape);
+
+  // Bright rim.
+  g.strokeStyle = 'rgba(215,255,255,0.85)';
+  g.lineWidth = 3;
+  g.stroke(eyeShape);
+
+  // Pupil (dark, slightly transparent so the body reads through it).
+  g.fillStyle = 'rgba(4,24,29,0.92)';
+  g.beginPath();
+  g.ellipse(W / 2, H * 0.52, W * 0.27, H * 0.20, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // Catch-light, upper-left of the pupil, plus a tiny secondary dot.
+  g.fillStyle = 'rgba(255,255,255,0.95)';
+  g.beginPath();
+  g.arc(W * 0.41, H * 0.42, W * 0.075, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.beginPath();
+  g.arc(W * 0.60, H * 0.62, W * 0.035, 0, Math.PI * 2);
+  g.fill();
+
+  return makeTexture(c);
+}
+
+/* ---- 3h. EON's eyebrow: one thin curved arc ---- */
+function makeBrowTexture() {
+  const W = 160, H = 64;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(170,246,250,0.95)';
+  g.lineWidth = 7;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(12, 46);
+  g.quadraticCurveTo(80, 12, 148, 46);
+  g.stroke();
+  return makeTexture(c);
+}
+
+// Build every texture once, up front.
+const TEX = {
+  sky: makeSkyTexture(),
+  code: makeCodeTexture(),
+  scan: makeScanlineTexture(),
+  beam: makeBeamTexture(),
+  glow: makeGlowTexture(),
+  eye: makeEyeTexture(),
+  brow: makeBrowTexture(),
+  panels: [makePanelTexture(1), makePanelTexture(2), makePanelTexture(3)],
+  charts: [makeChartTexture(0.5), makeChartTexture(2.1), makeChartTexture(3.7)]
+};
+
+/* ==================================================================
+   4. RENDERER, SCENE, CAMERA, CONTROLS
+   ================================================================== */
+
+if (!webglIsAvailable()) {
+  showFallback('This browser cannot start WebGL, which EON needs to draw the room. ' +
+    'Try a recent version of Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is on.');
+  throw new Error('WebGL unavailable');
+}
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  showFallback('WebGL could not be initialised on this device. Try updating your graphics drivers or using another browser.');
+  throw err;
+}
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75)); // keeps integrated GPUs happy
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;                // correct colours in r160+
+renderer.toneMapping = THREE.ACESFilmicToneMapping;              // filmic highlight roll-off
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+renderer.domElement.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  showFallback('The 3D graphics context was lost. Reload the page to bring EON back.');
+});
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.fog);
+scene.fog = new THREE.FogExp2(PALETTE.fog, 0.024);   // soft atmospheric depth
+
+const camera = new THREE.PerspectiveCamera(
+  55,                                            // wide-angle, architectural
+  window.innerWidth / window.innerHeight,
+  0.1,
+  120
+);
+camera.position.set(0.7, 2.2, 7.9);              // eye level, looking at EON
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2.35, 0);                 // orbit around EON
+controls.enableDamping = true;
+controls.dampingFactor = 0.055;
+controls.enablePan = false;                      // stops the camera drifting out of the room
+controls.minDistance = 3.8;
+controls.maxDistance = 12.5;                     // hard stop before the walls
+controls.minPolarAngle = 0.45;
+controls.maxPolarAngle = 1.56;                   // never below the floor
+controls.rotateSpeed = 0.55;
+controls.zoomSpeed = 0.7;
+controls.update();
+
+/* ==================================================================
+   5. THE ROOM SHELL
+   A big cylinder: floor disc, curved wall, ceiling disc.
+   The curvature gives the "elegant curved architecture" feel, and the
+   fog hides the far side so the space feels deep rather than boxed in.
+   ================================================================== */
+
+const room = new THREE.Group();
+scene.add(room);
+
+// --- Floor: dark, glossy, so light streaks read as reflections ---
+const floorMat = standardMat({
+  color: PALETTE.roomFloor,
+  roughness: 0.34,        // glossy, but not a mirror: keeps reflections soft
+  metalness: 0.85,
+  emissive: 0x03080f,
+  emissiveIntensity: 1,
+  envMapIntensity: 0.8
+});
+const floor = new THREE.Mesh(new THREE.CircleGeometry(ROOM_RADIUS, 96), floorMat);
+floor.rotation.x = -Math.PI / 2;
+room.add(floor);
+
+// --- Wall: inside of a cylinder (BackSide so we see it from within) ---
+const wallMat = standardMat({
+  color: PALETTE.roomWall,
+  roughness: 0.85,
+  metalness: 0.15,
+  emissive: 0x050d1a,
+  envMapIntensity: 0.35
+});
+const wall = new THREE.Mesh(
+  new THREE.CylinderGeometry(ROOM_RADIUS, ROOM_RADIUS, ROOM_HEIGHT, 96, 1, true),
+  wallMat
+);
+wall.material.side = THREE.BackSide;
+wall.position.y = ROOM_HEIGHT / 2;
+room.add(wall);
+
+// --- Ceiling ---
+const ceilingMat = standardMat({ color: 0x070d18, roughness: 0.9, metalness: 0.1, envMapIntensity: 0.2 });
+const ceiling = new THREE.Mesh(new THREE.CircleGeometry(ROOM_RADIUS, 96), ceilingMat);
+ceiling.rotation.x = Math.PI / 2;
+ceiling.position.y = ROOM_HEIGHT;
+room.add(ceiling);
+
+// --- Glowing light strip where the wall meets the floor ---
+const wallStrip = new THREE.Mesh(
+  new THREE.TorusGeometry(ROOM_RADIUS - 0.22, 0.045, 8, 120),
+  glowMat(PALETTE.cyan, 0.85)
+);
+wallStrip.rotation.x = Math.PI / 2;
+wallStrip.position.y = 0.09;
+room.add(wallStrip);
+
+// --- A second, dimmer band higher up the wall ---
+const wallBand = new THREE.Mesh(
+  new THREE.TorusGeometry(ROOM_RADIUS - 0.28, 0.02, 6, 120),
+  glowMat(0x2fa8c4, 0.45)
+);
+wallBand.rotation.x = Math.PI / 2;
+wallBand.position.y = 5.35;
+room.add(wallBand);
+
+// --- Ceiling ring light above EON (the "halo" from the concept art) ---
+const ceilingRingOuter = new THREE.Mesh(
+  new THREE.TorusGeometry(3.6, 0.09, 8, 80),
+  glowMat(PALETTE.cyan, 0.8)
+);
+ceilingRingOuter.rotation.x = Math.PI / 2;
+ceilingRingOuter.position.y = ROOM_HEIGHT - 0.42;
+room.add(ceilingRingOuter);
+
+const ceilingRingInner = new THREE.Mesh(
+  new THREE.TorusGeometry(2.7, 0.05, 8, 64),
+  glowMat(0x9ff6ff, 0.55)
+);
+ceilingRingInner.rotation.x = Math.PI / 2;
+ceilingRingInner.position.y = ROOM_HEIGHT - 0.46;
+room.add(ceilingRingInner);
+
+// Recessed disc so the rings sit in a shallow bowl of light.
+const ceilingDisc = new THREE.Mesh(
+  new THREE.CircleGeometry(4.4, 64),
+  standardMat({ color: 0x0b1522, roughness: 0.6, metalness: 0.4, emissive: 0x0a2630, emissiveIntensity: 0.6 })
+);
+ceilingDisc.rotation.x = Math.PI / 2;
+ceilingDisc.position.y = ROOM_HEIGHT - 0.5;
+room.add(ceilingDisc);
+
+// Small downlights dotted around the ceiling.
+for (let i = 0; i < 8; i++) {
+  const a = (i / 8) * Math.PI * 2 + 0.3;
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), glowMat(0xbfeaff, 0.5));
+  lamp.rotation.x = Math.PI / 2;
+  lamp.position.set(Math.sin(a) * 9.5, ROOM_HEIGHT - 0.05, Math.cos(a) * 9.5);
+  room.add(lamp);
+}
+
+// --- Embedded floor lines: a few thin glowing rings + radial seams ---
+[3.9, 6.6, 9.6, 12.6].forEach((radius, i) => {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.02, radius + 0.02, 128),
+    glowMat(PALETTE.cyan, 0.20 - i * 0.03)
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.012;
+  room.add(ring);
+});
+
+for (let i = 0; i < 12; i++) {
+  const a = (i / 12) * Math.PI * 2;
+  const seam = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.035, 12.4),
+    glowMat(0x2c9fb8, 0.14)
+  );
+  seam.rotation.x = -Math.PI / 2;
+  seam.rotation.z = -a;
+  seam.position.set(Math.sin(a) * 8.9, 0.011, Math.cos(a) * 8.9);
+  room.add(seam);
+}
+
+/* ==================================================================
+   6. THE PANORAMIC WINDOW
+   A curved band cut into the back wall, showing the digital city.
+   Drawn as its own cylinder segment so it follows the curve of the room.
+   ================================================================== */
+
+const WINDOW = {
+  radius: ROOM_RADIUS - 0.4,
+  height: 4.9,
+  centreY: 2.75,
+  span: 1.95,                 // radians of arc
+  centreAngle: Math.PI       // Math.PI = the -Z side of the room (behind EON)
+};
+const winStart = WINDOW.centreAngle - WINDOW.span / 2;
+
+const windowMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(
+    WINDOW.radius, WINDOW.radius, WINDOW.height,
+    72, 1, true, winStart, WINDOW.span
+  ),
+  new THREE.MeshBasicMaterial({
+    map: TEX.sky,
+    side: THREE.BackSide,
+    fog: false,              // the city must stay crisp through the haze
+    toneMapped: false
+  })
+);
+windowMesh.position.y = WINDOW.centreY;
+room.add(windowMesh);
+
+// Frame: an arc band top and bottom, plus vertical mullions.
+const frameMat = standardMat({ color: 0x0c1626, roughness: 0.4, metalness: 0.8, envMapIntensity: 0.6 });
+frameMat.side = THREE.DoubleSide;
+[1, -1].forEach((dir) => {
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      WINDOW.radius + 0.02, WINDOW.radius + 0.02, 0.16,
+      72, 1, true, winStart, WINDOW.span
+    ),
+    frameMat
+  );
+  // (frameMat is shared, so its side is set once below)
+  band.position.y = WINDOW.centreY + dir * (WINDOW.height / 2);
+  room.add(band);
+});
+
+for (let i = 0; i <= 4; i++) {
+  const a = winStart + (WINDOW.span * i) / 4;
+  const mullion = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, WINDOW.height, 8),
+    frameMat
+  );
+  mullion.position.set(
+    Math.sin(a) * WINDOW.radius,
+    WINDOW.centreY,
+    Math.cos(a) * WINDOW.radius
+  );
+  room.add(mullion);
+}
+
+// A faint line of light where the window frame meets the wall.
+const winGlow = new THREE.Mesh(
+  new THREE.CylinderGeometry(
+    WINDOW.radius - 0.02, WINDOW.radius - 0.02, 0.03,
+    72, 1, true, winStart, WINDOW.span
+  ),
+  glowMat(0x8fdcff, 0.28)
+);
+winGlow.material.side = THREE.DoubleSide;
+winGlow.position.y = WINDOW.centreY + WINDOW.height / 2 - 0.1;
+room.add(winGlow);
+
+// Violet light spilling from the window across the polished floor.
+const spill = new THREE.Mesh(
+  new THREE.PlaneGeometry(18, 9),
+  new THREE.MeshBasicMaterial({
+    map: TEX.glow,
+    color: 0x7b5ad0,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  })
+);
+spill.rotation.x = -Math.PI / 2;
+spill.position.set(0, 0.02, -10.5);
+room.add(spill);
+
+/* ==================================================================
+   7. LIGHTING
+   Dark overall. A handful of dim point lights shape the space, and all
+   the brightness comes from glowing geometry. Violet only as a whisper
+   from the window side.
+   ================================================================== */
+
+scene.add(new THREE.AmbientLight(0x2a3f5e, 0.8));
+scene.add(new THREE.HemisphereLight(0x3d7f9c, 0x06090f, 0.75));
+
+// Key light: cyan, floating above EON, lights the platform and the floor.
+const keyLight = new THREE.PointLight(0x4fe3f0, 60, 20, 2);
+keyLight.position.set(0, 4.2, 0);
+scene.add(keyLight);
+
+// Window light: a soft violet wash from the city.
+const windowLight = new THREE.PointLight(0x8a6fe0, 60, 28, 2);
+windowLight.position.set(0, 3.2, -12.5);
+scene.add(windowLight);
+
+// Desk and station fills: cool and low, just enough to read the shapes.
+const deskLight = new THREE.PointLight(0x5fd8e8, 32, 12, 2);
+deskLight.position.set(5.8, 2.2, -1.0);
+scene.add(deskLight);
+
+const researchLight = new THREE.PointLight(0x6fe0d8, 26, 11, 2);
+researchLight.position.set(-7.0, 2.2, 0.4);
+scene.add(researchLight);
+
+const memoryLight = new THREE.PointLight(0x5fe6f0, 26, 14, 2);
+memoryLight.position.set(-8.5, 3.4, -8.0);
+scene.add(memoryLight);
+
+const podLight = new THREE.PointLight(0x7f8cff, 12, 8, 2);
+podLight.position.set(7.4, 1.6, 3.0);
+scene.add(podLight);
+
+/* ==================================================================
+   8. THE CENTRAL PLATFORM
+   A low disc with concentric illuminated rings — EON's stage.
+   ================================================================== */
+
+const PLATFORM_TOP = 0.30;
+const platform = new THREE.Group();
+scene.add(platform);
+
+const platformBase = new THREE.Mesh(
+  new THREE.CylinderGeometry(2.55, 2.7, PLATFORM_TOP, 72),
+  standardMat({ color: 0x0a1422, roughness: 0.3, metalness: 0.85, envMapIntensity: 0.9 })
+);
+platformBase.position.y = PLATFORM_TOP / 2;
+platform.add(platformBase);
+
+// Polished top surface.
+const platformTop = new THREE.Mesh(
+  new THREE.CircleGeometry(2.45, 72),
+  standardMat({ color: 0x0c1a2a, roughness: 0.22, metalness: 0.95, envMapIntensity: 0.85 })
+);
+platformTop.rotation.x = -Math.PI / 2;
+platformTop.position.y = PLATFORM_TOP + 0.001;
+platform.add(platformTop);
+
+// Concentric glowing rings, animated in the render loop.
+const platformRingMats = [];
+[[2.42, 0.055], [1.95, 0.035], [1.35, 0.028]].forEach(([radius, tube], i) => {
+  const mat = glowMat(0xbdf6ff, 0.9 - i * 0.15);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 96), mat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = PLATFORM_TOP + 0.012;
+  platform.add(ring);
+  platformRingMats.push(mat);
+});
+
+// Soft pool of light on the platform surface (reads as a glow / reflection).
+const platformGlow = new THREE.Mesh(
+  new THREE.CircleGeometry(1.75, 48),
+  new THREE.MeshBasicMaterial({
+    map: TEX.glow,
+    color: 0x39d6e6,
+    transparent: true,
+    opacity: 0.20,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  })
+);
+platformGlow.rotation.x = -Math.PI / 2;
+platformGlow.position.y = PLATFORM_TOP + 0.014;
+platform.add(platformGlow);
+
+// Small marker lights around the rim.
+const rimDots = new THREE.Group();
+for (let i = 0; i < 16; i++) {
+  const a = (i / 16) * Math.PI * 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 10), glowMat(0xbdf6ff, 0.7));
+  dot.rotation.x = -Math.PI / 2;
+  dot.position.set(Math.sin(a) * 2.34, PLATFORM_TOP + 0.013, Math.cos(a) * 2.34);
+  rimDots.add(dot);
+}
+platform.add(rimDots);
+
+/* ==================================================================
+   9. EON — THE HOLOGRAM
+   Proportions are taken directly from the character sheet:
+     body 1.70 x 1.14 (wider than tall), corner radius 0.246
+     eyes 0.29 x 0.47, set at x = +/-0.235
+     torso 1.085 x 0.682, sitting 0.084 below the body
+     antenna offset to the right of centre, small dot at the tip
+   Everything is translucent cyan, glowing, with scan lines and particles.
+   ================================================================== */
+
+const EON_Y = 2.25;            // height of the body's centre above the floor
+const EON_DEPTH = 0.10;        // how thick the hologram slab is
+
+// --- dimensions, all in world units ---
+const CH = {
+  bodyW: 1.70, bodyH: 1.14, bodyR: 0.246, outline: 0.030,
+  eyeW: 0.29, eyeH: 0.47, eyeX: 0.235, eyeY: -0.028,
+  browW: 0.30, browH: 0.10, browY: 0.257,
+  torsoW: 1.085, torsoH: 0.682, torsoR: 0.156, torsoY: -0.995,
+  dotR: 0.067,
+  antX: 0.364, antBottom: 0.57, antTop: 0.80, antR: 0.011, antDotR: 0.044
+};
+
+const EON_SCALE = 1.22;                 // a nudge up so EON reads as the focus
+
+const eonRoot = new THREE.Group();      // holds EON; we bob + sway this
+eonRoot.position.set(0, EON_Y, 0);
+eonRoot.scale.setScalar(EON_SCALE);
+scene.add(eonRoot);
+
+const eonCore = new THREE.Group();      // the character itself (used for the reflection)
+eonRoot.add(eonCore);
+
+// --- materials ---
+const eonBodyMat = standardMat({
+  color: PALETTE.eonBody,
+  emissive: 0x11707c,
+  emissiveIntensity: 0.85,
+  transparent: true,
+  opacity: 0.62,
+  roughness: 0.3,
+  metalness: 0.0,
+  envMapIntensity: 0.4
+});
+const eonOutlineMat = new THREE.MeshBasicMaterial({
+  color: 0xd6fbff,
+  transparent: true,
+  opacity: 1.0,
+  toneMapped: false
+});
+
+// --- body: a rounded rectangle slab ---
+const bodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(CH.bodyW, CH.bodyH, CH.bodyR), {
+  depth: EON_DEPTH,
+  bevelEnabled: true,
+  bevelThickness: 0.018,
+  bevelSize: 0.018,
+  bevelSegments: 2,
+  curveSegments: 14
+});
+bodyGeo.translate(0, 0, -EON_DEPTH / 2);
+const eonBody = new THREE.Mesh(bodyGeo, eonBodyMat);
+eonCore.add(eonBody);
+
+// --- body outline: a thin ring of light around the body ---
+const bodyOutlineGeo = new THREE.ExtrudeGeometry(
+  roundedRectRingShape(CH.bodyW, CH.bodyH, CH.bodyR, CH.outline),
+  { depth: EON_DEPTH + 0.04, bevelEnabled: false, curveSegments: 14 }
+);
+bodyOutlineGeo.translate(0, 0, -(EON_DEPTH + 0.04) / 2);
+eonCore.add(new THREE.Mesh(bodyOutlineGeo, eonOutlineMat));
+
+// --- torso: a separate smaller rounded rectangle below the body ---
+const torsoGeo = new THREE.ExtrudeGeometry(
+  roundedRectShape(CH.torsoW, CH.torsoH, CH.torsoR),
+  {
+    depth: EON_DEPTH,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.018,
+    bevelSegments: 2,
+    curveSegments: 14
+  }
+);
+torsoGeo.translate(0, 0, -EON_DEPTH / 2);
+const eonTorso = new THREE.Mesh(torsoGeo, eonBodyMat);
+eonTorso.position.y = CH.torsoY;
+eonCore.add(eonTorso);
+
+const torsoOutlineGeo = new THREE.ExtrudeGeometry(
+  roundedRectRingShape(CH.torsoW, CH.torsoH, CH.torsoR, CH.outline),
+  { depth: EON_DEPTH + 0.04, bevelEnabled: false, curveSegments: 14 }
+);
+torsoOutlineGeo.translate(0, 0, -(EON_DEPTH + 0.04) / 2);
+const eonTorsoOutline = new THREE.Mesh(torsoOutlineGeo, eonOutlineMat);
+eonTorsoOutline.position.y = CH.torsoY;
+eonCore.add(eonTorsoOutline);
+
+// --- the glowing dot inside the torso (front and back) ---
+const dotGeo = new THREE.CircleGeometry(CH.dotR, 24);
+const dotMat = new THREE.MeshBasicMaterial({
+  color: 0xd8feff, transparent: true, opacity: 0.95, toneMapped: false, side: THREE.DoubleSide
+});
+[1, -1].forEach((dir) => {
+  const dot = new THREE.Mesh(dotGeo, dotMat);
+  dot.position.set(0, CH.torsoY, dir * (EON_DEPTH / 2 + 0.05));
+  eonCore.add(dot);
+});
+
+// --- eyes and eyebrows: canvas textures on thin planes, on both faces ---
+// The extruded body's bevel reaches z = EON_DEPTH/2 + 0.018, so the face
+// must sit in front of that or the eyes would sink into the body.
+const faceZ = EON_DEPTH / 2 + 0.055;
+
+function addFacePlane(texture, w, h, x, y, flip) {
+  const mat = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide
+  });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  plane.position.set(x, y, flip ? -faceZ : faceZ);
+  if (flip) plane.rotation.y = Math.PI;
+  plane.renderOrder = 2;          // always draw over the translucent body
+  eonCore.add(plane);
+  return plane;
+}
+
+[-1, 1].forEach((side) => {
+  [-1, 1].forEach((flip) => {
+    addFacePlane(TEX.eye, CH.eyeW, CH.eyeH, side * CH.eyeX, CH.eyeY, flip === 1);
+    addFacePlane(TEX.brow, CH.browW, CH.browH, side * CH.eyeX, CH.browY, flip === 1);
+  });
+});
+
+// --- antenna: a thin rod with a glowing dot at its tip ---
+const antenna = new THREE.Mesh(
+  new THREE.CylinderGeometry(CH.antR, CH.antR, CH.antTop - CH.antBottom, 8),
+  new THREE.MeshBasicMaterial({ color: 0x9ff2f8, toneMapped: false })
+);
+antenna.position.set(CH.antX, (CH.antTop + CH.antBottom) / 2, 0);
+eonCore.add(antenna);
+
+const antennaTip = new THREE.Mesh(
+  new THREE.SphereGeometry(CH.antDotR, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0xd8feff, toneMapped: false })
+);
+antennaTip.position.set(CH.antX, CH.antTop + CH.antDotR * 0.6, 0);
+eonCore.add(antennaTip);
+
+// A tiny glow sprite on the antenna tip.
+const tipSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: TEX.glow, color: 0x7fe9f4, transparent: true, opacity: 0.85,
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+}));
+tipSprite.scale.set(0.30, 0.30, 1);
+tipSprite.position.copy(antennaTip.position);
+eonCore.add(tipSprite);
+
+/* --- hologram dressing: halo, scan lines, light beam, particles --- */
+
+// Soft halo behind the character (this is our "bloom").
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: TEX.glow, color: 0x2fd3e6, transparent: true, opacity: 0.55,
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+}));
+halo.scale.set(3.6, 3.0, 1);
+halo.position.set(0, 0.1, -0.12);
+eonRoot.add(halo);
+
+// Scan lines drifting across the character (two planes, front and back).
+const scanMats = [];
+[1, -1].forEach((dir) => {
+  const mat = new THREE.MeshBasicMaterial({
+    map: TEX.scan,
+    transparent: true,
+    opacity: 0.15,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide
+  });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.6), mat);
+  plane.position.set(0, -0.25, dir * (EON_DEPTH / 2 + 0.09));
+  eonRoot.add(plane);
+  scanMats.push(mat);
+});
+
+// A cone of light rising from the platform up to EON.
+const beamMat = new THREE.MeshBasicMaterial({
+  map: TEX.beam,
+  color: 0x3fd8ea,
+  transparent: true,
+  opacity: 0.17,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  toneMapped: false
+});
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.35, 2.5, 24, 1, true), beamMat);
+beam.position.y = -EON_Y + PLATFORM_TOP + 1.3;
+eonRoot.add(beam);
+
+// Floating particles drifting up around EON.
+const PARTICLE_COUNT = 260;
+const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
+const particleSpeed = new Float32Array(PARTICLE_COUNT);
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 0.25 + Math.random() * 1.15;
+  particlePositions[i * 3 + 0] = Math.cos(angle) * radius;
+  particlePositions[i * 3 + 1] = Math.random() * 3.4;
+  particlePositions[i * 3 + 2] = Math.sin(angle) * radius;
+  particleSpeed[i] = 0.15 + Math.random() * 0.4;
+}
+const particleGeo = new THREE.BufferGeometry();
+particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+const eonParticles = new THREE.Points(particleGeo, new THREE.PointsMaterial({
+  size: 0.055,
+  map: TEX.glow,
+  color: 0x9ff4ff,
+  transparent: true,
+  opacity: 0.85,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  sizeAttenuation: true,
+  toneMapped: false
+}));
+eonParticles.position.y = -EON_Y + PLATFORM_TOP;
+eonRoot.add(eonParticles);
+
+/* --- the faint reflection on the platform ---
+   A squashed, dimmed, vertically flipped copy of the character, drawn
+   with additive blending and no depth test so it sits on the polished
+   platform surface like a mirror image. Cheap and needs no extra passes. */
+const REFLECT_SQUASH = 0.32;          // how compressed the mirror image looks
+const eonBottom = -CH.torsoY + CH.torsoH / 2;   // distance from EON's centre to its lowest point
+const eonReflection = eonCore.clone(true);
+eonReflection.scale.y = -REFLECT_SQUASH;
+// Place the top of the squashed copy exactly on the platform surface.
+eonReflection.position.y = (PLATFORM_TOP - EON_Y) / EON_SCALE - REFLECT_SQUASH * eonBottom;
+eonReflection.traverse((obj) => {
+  if (obj.isMesh || obj.isSprite) {
+    const original = obj.material;
+    const mat = original.clone();
+    mat.transparent = true;
+    mat.opacity = (original.opacity !== undefined ? original.opacity : 1) * 0.10;
+    mat.blending = THREE.AdditiveBlending;
+    mat.depthTest = false;
+    mat.depthWrite = false;
+    obj.material = mat;
+    obj.renderOrder = -1;
+  }
+});
+eonRoot.add(eonReflection);
+
+/* ==================================================================
+   10. CODING DESK
+   A slim floating desk on the right with three transparent monitors
+   showing faint code, plus a simple chair.
+   ================================================================== */
+
+const desk = new THREE.Group();
+desk.position.set(6.3, 0, -1.1);
+desk.rotation.y = -0.62;                 // angled toward EON
+scene.add(desk);
+
+const deskMetal = standardMat({ color: 0x0e1826, roughness: 0.35, metalness: 0.8, envMapIntensity: 0.8 });
+
+// Desktop.
+const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.09, 1.15), deskMetal);
+deskTop.position.y = 0.78;
+desk.add(deskTop);
+
+// Glowing strip under the desktop edge.
+const deskStrip = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.025, 0.9), glowMat(PALETTE.cyan, 0.55));
+deskStrip.position.y = 0.73;
+desk.add(deskStrip);
+
+// Two legs.
+[-1.6, 1.6].forEach((x) => {
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.76, 0.95), deskMetal);
+  leg.position.set(x, 0.38, 0);
+  desk.add(leg);
+});
+
+// Monitors: a code panel plus a faint frame behind it.
+const monitorPanels = [];
+const monitorLayout = [
+  { x: 0.0, y: 1.55, z: -0.10, w: 1.55, h: 0.97, ry: 0.0 },
+  { x: -1.25, y: 1.45, z: 0.10, w: 1.05, h: 0.66, ry: 0.62 },
+  { x: 1.25, y: 1.45, z: 0.10, w: 1.05, h: 0.66, ry: -0.62 }
+];
+monitorLayout.forEach((m, i) => {
+  const group = new THREE.Group();
+  group.position.set(m.x, m.y, m.z);
+  group.rotation.y = m.ry;
+  group.rotation.x = -0.06;
+
+  // Faint glowing frame.
+  const frame = new THREE.Mesh(
+    new THREE.PlaneGeometry(m.w + 0.05, m.h + 0.05),
+    glowMat(0x2bb6cc, 0.22)
+  );
+  frame.position.z = -0.01;
+  group.add(frame);
+
+  // The screen itself.
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(m.w, m.h),
+    new THREE.MeshBasicMaterial({
+      map: TEX.code,
+      transparent: true,
+      opacity: 0.95,
+      toneMapped: false,
+      side: THREE.DoubleSide
+    })
+  );
+  group.add(screen);
+  monitorPanels.push(screen.material);
+
+  // A thin bright underline.
+  const underline = new THREE.Mesh(new THREE.PlaneGeometry(m.w, 0.012), glowMat(0x9ff2f8, 0.6));
+  underline.position.set(0, -m.h / 2 - 0.02, 0.001);
+  group.add(underline);
+
+  desk.add(group);
+});
+
+// A couple of small floating panels above the desk.
+[-0.55, 0.6].forEach((x, i) => {
+  const panel = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.75, 0.5),
+    new THREE.MeshBasicMaterial({
+      map: TEX.panels[i], transparent: true, opacity: 0.55, toneMapped: false, side: THREE.DoubleSide
+    })
+  );
+  panel.position.set(x, 2.3 + i * 0.1, -0.15);
+  panel.rotation.y = -0.2 + i * 0.35;
+  desk.add(panel);
+});
+
+// Chair: seat, back, post, base. Deliberately simple.
+const chairMat = standardMat({ color: 0x101a28, roughness: 0.6, metalness: 0.5, envMapIntensity: 0.6 });
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.58), chairMat);
+seat.position.set(0, 0.5, 0.85);
+desk.add(seat);
+
+const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.66, 0.09), chairMat);
+backRest.position.set(0, 0.86, 1.12);
+backRest.rotation.x = -0.12;
+desk.add(backRest);
+
+const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.46, 10), chairMat);
+post.position.set(0, 0.24, 0.85);
+desk.add(post);
+
+const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.04, 20), chairMat);
+chairBase.position.set(0, 0.03, 0.85);
+desk.add(chairBase);
+
+/* ==================================================================
+   11. KNOWLEDGE / MEMORY WALL
+   An arc of glowing data panels on the curved left wall. Each panel is
+   one canvas texture; three textures are reused across the arc.
+   ================================================================== */
+
+const memoryWall = new THREE.Group();
+scene.add(memoryWall);
+
+const panelMats = [];
+const PANEL_START = 4.20;
+const PANEL_END = 5.75;
+const PANEL_COUNT = 9;
+const PANEL_RADIUS = ROOM_RADIUS - 4.2;   // a free-standing curved alcove, closer to EON
+
+// Dark curved backing so the panels read as a wall rather than floating cards.
+const alcove = new THREE.Mesh(
+  new THREE.CylinderGeometry(
+    PANEL_RADIUS + 0.22, PANEL_RADIUS + 0.22, 3.9,
+    48, 1, true, PANEL_START - 0.12, (PANEL_END - PANEL_START) + 0.24
+  ),
+  standardMat({ color: 0x0b1422, roughness: 0.55, metalness: 0.6, envMapIntensity: 0.5 })
+);
+alcove.material.side = THREE.DoubleSide;
+alcove.position.y = 2.0;
+memoryWall.add(alcove);
+
+// A light strip along the foot of the alcove.
+const alcoveStrip = new THREE.Mesh(
+  new THREE.CylinderGeometry(
+    PANEL_RADIUS + 0.2, PANEL_RADIUS + 0.2, 0.03,
+    48, 1, true, PANEL_START - 0.12, (PANEL_END - PANEL_START) + 0.24
+  ),
+  glowMat(0x4fd6e6, 0.6)
+);
+alcoveStrip.material.side = THREE.DoubleSide;
+alcoveStrip.position.y = 0.1;
+memoryWall.add(alcoveStrip);
+
+for (let i = 0; i < PANEL_COUNT; i++) {
+  const t = i / (PANEL_COUNT - 1);
+  const angle = PANEL_START + (PANEL_END - PANEL_START) * t;
+
+  // Two rows, gently staggered.
+  const row = i % 2;
+  const y = 1.85 + row * 1.05;
+
+  const group = new THREE.Group();
+  group.position.set(
+    Math.sin(angle) * PANEL_RADIUS,
+    y,
+    Math.cos(angle) * PANEL_RADIUS
+  );
+  group.rotation.y = angle + Math.PI;   // face the centre of the room
+
+  const w = 1.22, h = 0.82;
+
+  const frame = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.06, h + 0.06), glowMat(0x1f8ba4, 0.28));
+  frame.position.z = -0.012;
+  group.add(frame);
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: TEX.panels[i % TEX.panels.length],
+    transparent: true,
+    opacity: 0.85,
+    toneMapped: false,
+    side: THREE.DoubleSide
+  });
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  group.add(panel);
+  panelMats.push(mat);
+
+  // A small light bar under each panel.
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.45, 0.012), glowMat(0x8fe8f4, 0.5));
+  bar.position.set(-w * 0.25, -h / 2 - 0.04, 0.002);
+  group.add(bar);
+
+  memoryWall.add(group);
+}
+
+// Slim vertical light accents on the alcove, so the wall never looks blank.
+[PANEL_START + 0.12, PANEL_END - 0.12].forEach((a) => {
+  const accent = new THREE.Mesh(
+    new THREE.BoxGeometry(0.035, 3.5, 0.035),
+    glowMat(0x5fe6f0, 0.55)
+  );
+  accent.position.set(
+    Math.sin(a) * (PANEL_RADIUS + 0.12),
+    1.9,
+    Math.cos(a) * (PANEL_RADIUS + 0.12)
+  );
+  memoryWall.add(accent);
+});
+
+// A slim vertical light column between the panels and the floor.
+const memoryColumn = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.035, 0.035, 3.2, 8),
+  glowMat(0x3fd0e0, 0.4)
+);
+memoryColumn.position.set(
+  Math.sin((PANEL_START + PANEL_END) / 2) * (PANEL_RADIUS - 0.35),
+  1.6,
+  Math.cos((PANEL_START + PANEL_END) / 2) * (PANEL_RADIUS - 0.35)
+);
+memoryWall.add(memoryColumn);
+
+/* ==================================================================
+   12. RESEARCH STATION
+   A small table on the left with floating diagrams and a rotating
+   wireframe model — where EON works things out.
+   ================================================================== */
+
+const research = new THREE.Group();
+research.position.set(-7.0, 0, 0.4);
+research.rotation.y = 1.05;
+scene.add(research);
+
+// Table with a glowing edge.
+const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 1.25), deskMetal);
+tableTop.position.y = 0.86;
+research.add(tableTop);
+
+const tableEdge = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.02, 1.2), glowMat(0x49d6e4, 0.45));
+tableEdge.position.y = 0.82;
+research.add(tableEdge);
+
+const tableStem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.82, 10), deskMetal);
+tableStem.position.y = 0.42;
+research.add(tableStem);
+
+const tableFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.05, 20), deskMetal);
+tableFoot.position.y = 0.03;
+research.add(tableFoot);
+
+// Floating diagrams.
+const chartLayout = [
+  { x: -0.72, y: 1.75, z: -0.1, s: 0.95, ry: 0.35 },
+  { x: 0.72, y: 1.95, z: -0.2, s: 0.85, ry: -0.4 },
+  { x: 0.0, y: 2.55, z: -0.35, s: 0.7, ry: 0.1 }
+];
+const chartMats = [];
+chartLayout.forEach((c, i) => {
+  const mat = new THREE.MeshBasicMaterial({
+    map: TEX.charts[i % TEX.charts.length],
+    transparent: true,
+    opacity: 0.8,
+    toneMapped: false,
+    side: THREE.DoubleSide
+  });
+  const chart = new THREE.Mesh(new THREE.PlaneGeometry(0.95 * c.s, 0.64 * c.s), mat);
+  chart.position.set(c.x, c.y, c.z);
+  chart.rotation.y = c.ry;
+  research.add(chart);
+  chartMats.push(mat);
+});
+
+// Slowly rotating wireframe sphere above the table.
+const wireSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(0.42, 16, 12),
+  new THREE.MeshBasicMaterial({
+    color: 0x5fe6f0, wireframe: true, transparent: true, opacity: 0.3, toneMapped: false
+  })
+);
+wireSphere.position.set(0, 1.35, 0);
+research.add(wireSphere);
+
+// Two thin orbit rings around it.
+const orbitRings = [];
+[0.62, 0.78].forEach((r, i) => {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.006, 6, 48), glowMat(0x8ff0ff, 0.45));
+  ring.position.set(0, 1.35, 0);
+  ring.rotation.x = Math.PI / 2 + (i === 0 ? 0.5 : -0.35);
+  ring.rotation.y = i * 0.9;
+  research.add(ring);
+  orbitRings.push(ring);
+});
+
+/* ==================================================================
+   13. RESTING CORNER
+   A minimal futuristic pod on the right-front, with a warm inner glow
+   so the room has one quiet, restful note.
+   ================================================================== */
+
+const restCorner = new THREE.Group();
+restCorner.position.set(7.4, 0, 3.0);
+restCorner.rotation.y = -0.95;
+scene.add(restCorner);
+
+const podShellMat = standardMat({
+  color: 0x0b1220, roughness: 0.22, metalness: 0.9, envMapIntensity: 1.0
+});
+
+const podBase = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.28, 1.7), deskMetal);
+podBase.position.y = 0.14;
+restCorner.add(podBase);
+
+const podBaseGlow = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.02, 1.64), glowMat(0x4fd6e6, 0.4));
+podBaseGlow.position.y = 0.285;
+restCorner.add(podBaseGlow);
+
+// The pod shell: a capsule lying on its side, cut open toward the room.
+const podShell = new THREE.Mesh(new THREE.CapsuleGeometry(0.86, 1.35, 8, 20), podShellMat);
+podShell.rotation.x = Math.PI / 2;
+podShell.position.y = 1.0;
+restCorner.add(podShell);
+
+// Opening: a ring at the near end plus a soft warm interior light.
+const podRim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.035, 8, 40), glowMat(0x9fe8ff, 0.55));
+podRim.position.set(0, 1.0, 1.12);
+restCorner.add(podRim);
+
+const podInner = new THREE.Mesh(
+  new THREE.CircleGeometry(0.8, 32),
+  new THREE.MeshBasicMaterial({
+    map: TEX.glow, color: 0xffc79a, transparent: true, opacity: 0.22,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+  })
+);
+podInner.position.set(0, 1.0, 1.05);
+restCorner.add(podInner);
+
+/* ==================================================================
+   14. PLANTS AND DUST
+   A little greenery softens the technology; floating dust makes the
+   air feel alive.
+   ================================================================== */
+
+const plantLeafMat = standardMat({ color: 0x17453b, roughness: 0.85, metalness: 0.0, emissive: 0x0c2e28, emissiveIntensity: 0.8 });
+const potMat = standardMat({ color: 0x14202c, roughness: 0.7, metalness: 0.3 });
+
+function addPlant(x, z, scale) {
+  const plant = new THREE.Group();
+  plant.position.set(x, 0, z);
+  plant.scale.setScalar(scale);
+
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.34, 12), potMat);
+  pot.position.y = 0.17;
+  plant.add(pot);
+
+  const leafGeo = new THREE.IcosahedronGeometry(0.17, 0);
+  // A cluster of small leaves reads as a plant; one big blob does not.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const lift = 0.5 + Math.random() * 0.45;
+    const spread = 0.10 + Math.random() * 0.22;
+    const leaf = new THREE.Mesh(leafGeo, plantLeafMat);
+    leaf.position.set(Math.cos(a) * spread, lift, Math.sin(a) * spread);
+    leaf.scale.set(0.8 + Math.random() * 0.7, 0.55 + Math.random() * 0.5, 0.8 + Math.random() * 0.7);
+    leaf.rotation.set(Math.random(), Math.random(), Math.random());
+    plant.add(leaf);
+  }
+
+  scene.add(plant);
+}
+
+addPlant(-9.6, -6.2, 1.5);
+addPlant(9.8, -7.0, 1.3);
+addPlant(4.3, 4.6, 1.0);
+
+// Dust motes drifting through the whole room.
+const DUST_COUNT = 500;
+const dustPositions = new Float32Array(DUST_COUNT * 3);
+for (let i = 0; i < DUST_COUNT; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = Math.sqrt(Math.random()) * (ROOM_RADIUS - 1.5);
+  dustPositions[i * 3 + 0] = Math.cos(a) * r;
+  dustPositions[i * 3 + 1] = 0.2 + Math.random() * (ROOM_HEIGHT - 1.2);
+  dustPositions[i * 3 + 2] = Math.sin(a) * r;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  size: 0.045,
+  map: TEX.glow,
+  color: 0x9fd8ff,
+  transparent: true,
+  opacity: 0.5,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  sizeAttenuation: true,
+  toneMapped: false
+}));
+scene.add(dust);
+
+/* ==================================================================
+   15. REFLECTIONS
+   We do not render a second camera (too expensive). Instead we take one
+   snapshot of the room into a cube map and use it as the environment,
+   which gives the floor and glass their subtle reflections.
+   ================================================================== */
+
+function captureEnvironment() {
+  try {
+    const cubeTarget = new THREE.WebGLCubeRenderTarget(256, {
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter
+    });
+    const cubeCamera = new THREE.CubeCamera(0.5, 60, cubeTarget);
+    cubeCamera.position.set(0, 2.4, 0);
+    scene.add(cubeCamera);
+    cubeCamera.update(renderer, scene);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmrem.fromCubemap(cubeTarget.texture);
+    scene.environment = envTarget.texture;
+
+    pmrem.dispose();
+    cubeTarget.dispose();
+    scene.remove(cubeCamera);
+  } catch (err) {
+    // Reflections are a bonus: if anything goes wrong the room still renders.
+    console.warn('Environment reflection skipped:', err);
+  }
+}
+
+/* ==================================================================
+   16. ANIMATION
+   Everything subtle: EON floats and sways, the eyes blink, the rings
+   breathe, the particles drift, the scan lines scroll.
+   ================================================================== */
+
+const particleAttr = particleGeo.attributes.position;
+const eyeScaleTargets = [];
+eonCore.traverse((obj) => {
+  if (obj.isMesh && obj.material && obj.material.map === TEX.eye) eyeScaleTargets.push(obj);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const t = clock.getElapsedTime();
+
+  // --- EON floats and sways very slightly ---
+  eonRoot.position.y = EON_Y + Math.sin(t * 0.9) * 0.05;
+  eonRoot.rotation.y = Math.sin(t * 0.24) * 0.28;
+
+  // --- blink every ~5 seconds ---
+  const blinkPhase = t % 5.0;
+  let blink = 1;
+  if (blinkPhase < 0.18) {
+    const k = Math.abs(blinkPhase / 0.09 - 1);   // 0 at the middle of the blink
+    blink = 0.12 + 0.88 * k;
+  }
+  for (let i = 0; i < eyeScaleTargets.length; i++) {
+    eyeScaleTargets[i].scale.y = blink;
+  }
+
+  // --- scan lines scroll down the hologram ---
+  TEX.scan.offset.y = (t * 0.09) % 1;
+
+  // --- platform rings breathe ---
+  for (let i = 0; i < platformRingMats.length; i++) {
+    platformRingMats[i].opacity = 0.45 + 0.3 * Math.sin(t * 1.5 - i * 0.8);
+  }
+  platformGlow.material.opacity = 0.42 + 0.1 * Math.sin(t * 1.1);
+
+  // --- beam and halo pulse gently ---
+  beamMat.opacity = 0.15 + 0.03 * Math.sin(t * 0.8);
+  halo.material.opacity = 0.48 + 0.08 * Math.sin(t * 1.3);
+
+  // --- hologram particles drift upward and wrap around ---
+  const arr = particleAttr.array;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const iy = i * 3 + 1;
+    arr[iy] += particleSpeed[i] * 0.012;
+    if (arr[iy] > 3.5) arr[iy] = 0;
+  }
+  particleAttr.needsUpdate = true;
+
+  // --- room dust rotates very slowly ---
+  dust.rotation.y = t * 0.012;
+
+  // --- memory wall panels shimmer at different rates ---
+  for (let i = 0; i < panelMats.length; i++) {
+    panelMats[i].opacity = 0.72 + 0.14 * Math.sin(t * 0.9 + i * 1.3);
+  }
+
+  // --- research station turns ---
+  wireSphere.rotation.y = t * 0.35;
+  wireSphere.rotation.x = Math.sin(t * 0.2) * 0.3;
+  orbitRings[0].rotation.z = t * 0.4;
+  orbitRings[1].rotation.z = -t * 0.3;
+  for (let i = 0; i < chartMats.length; i++) {
+    chartMats[i].opacity = 0.7 + 0.12 * Math.sin(t * 1.1 + i);
+  }
+
+  // --- monitors flicker very faintly, like live code ---
+  for (let i = 0; i < monitorPanels.length; i++) {
+    monitorPanels[i].opacity = 0.9 + 0.06 * Math.sin(t * 2.2 + i * 1.7);
+  }
+
+  // --- rim marker lights chase around the platform ---
+  rimDots.rotation.y = t * 0.12;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+/* ==================================================================
+   17. RESIZE + START
+   ================================================================== */
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Render one frame first so the cube-map capture sees a complete room.
+renderer.render(scene, camera);
+captureEnvironment();
+
+sceneStarted = true;
+animate();
+</script>
+</body>
+</html>
