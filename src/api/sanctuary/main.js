@@ -218,6 +218,7 @@ const hud = new Hud({
   ask,
   view: (name) => { cameraRig.setView(name); hud.setView(name); },
   goLive: (code) => { store.set("eon.code", code); poll(); },
+  passcode,
 });
 
 const raycaster = new THREE.Raycaster();
@@ -246,7 +247,7 @@ function chooseMood() {
   if (director.asleep) return "asleep";
   if (performance.now() < alarmUntil) return "alert";
   if (waiting) return waiting;
-  if (hud.bubbleOpen) return "speaking";
+  if (hud.bubbleOpen || hud.speaking) return "speaking";
   if (currentState().coding && director.station === "computer") return "typing";
   return "idle";
 }

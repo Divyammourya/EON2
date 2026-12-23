@@ -1,6 +1,8 @@
 // The buttons and text on top of the 3D scene: speech bubble, answer card,
 // status note, quick-question chips, microphone and speech.
 
+import { EonVoice } from "./voice.js";
+
 const $ = (id) => document.getElementById(id);
 
 const CHIPS = [
@@ -25,7 +27,7 @@ export class Hud {
     this.bubbleUntil = 0;
     this.fullText = "";
     this.lastQuestion = "";
-    this.speaking = false;
+    this.voice = new EonVoice(handlers.passcode);
 
     for (const text of CHIPS) {
       const button = document.createElement("button");
@@ -46,7 +48,7 @@ export class Hud {
     $("mute").onclick = (event) => {
       this.sound = !this.sound;
       event.target.textContent = this.sound ? "Sound on" : "Sound off";
-      if (!this.sound && "speechSynthesis" in window) speechSynthesis.cancel();
+      if (!this.sound) this.voice.stop();
     };
     $("bubble").onclick = () => this.showCard();
     $("cardClose").onclick = () => this.closeCard();
@@ -124,13 +126,7 @@ export class Hud {
     }
     bubble.style.display = "block";
     this.bubbleUntil = performance.now() + Math.max(6000, Math.min(20000, text.length * 70));
-    if (this.sound && !quiet && "speechSynthesis" in window) {
-      speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.onstart = () => { this.speaking = true; };
-      utterance.onend = () => { this.speaking = false; };
-      speechSynthesis.speak(utterance);
-    }
+    if (this.sound && !quiet) this.voice.speak(text);
   }
 
   /** Opens the full answer, which can be longer than the bubble. */
@@ -156,6 +152,10 @@ export class Hud {
     }
     bubble.style.left = `${screenX}px`;
     bubble.style.top = `${Math.max(70, screenY - 6)}px`;
+  }
+
+  get speaking() {
+    return this.voice.speaking;
   }
 
   get bubbleOpen() {

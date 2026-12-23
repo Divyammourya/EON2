@@ -370,3 +370,4 @@ def test_without_a_provider_the_room_is_unavailable(tmp_path, monkeypatch):
 
 def test_the_phone_page_links_to_the_room(address):
     assert b'href="/room"' in get(address + "/")[1]
+    assert b'href="/sanctuary"' in get(address + "/")[1]
