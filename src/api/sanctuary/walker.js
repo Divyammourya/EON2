@@ -124,11 +124,34 @@ export class Walker {
         }
       }
     }
+    // If the requested station is unreachable, stop at the closest cell
+    // that A* actually reached. Reconstructing from an unreachable goal
+    // would otherwise create a straight-line path through blocked furniture.
+    let destination = goal;
+    if (!closed.has(index(goal))) {
+      let best = start;
+      let bestDistance = heuristic(start);
+      for (const key of closed) {
+        const cell = [key % this.nx, Math.floor(key / this.nx)];
+        const distance = heuristic(cell);
+        if (distance < bestDistance) {
+          best = cell;
+          bestDistance = distance;
+        }
+      }
+      destination = best;
+    }
+
     const cells = [];
-    for (let at = goal; at; at = parent.get(index(at))) cells.unshift(at);
+    for (let at = destination; at; at = parent.get(index(at))) {
+      cells.unshift(at);
+      if (at[0] === start[0] && at[1] === start[1]) break;
+    }
     let points = cells.map(([ix, iz]) => this.#centre(ix, iz));
     points.unshift([fromX, fromZ]);
-    points.push([toX, toZ]);
+    if (destination[0] === goal[0] && destination[1] === goal[1]) {
+      points.push([toX, toZ]);
+    }
     // pull the path straight wherever the way is clear
     const straight = [points[0]];
     let anchor = 0;
