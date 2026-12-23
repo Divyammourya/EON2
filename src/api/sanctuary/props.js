@@ -216,6 +216,24 @@ export function buildProps(screens) {
   });
   books.castShadow = books.receiveShadow = true;
   shelf.add(books);
+  const taken = new Map();
+  const takeBook = () => {
+    const candidates = specs.map((b, i) => i).filter((i) => !specs[i].lean && !taken.has(i));
+    const index = candidates[Math.floor(Math.random() * candidates.length)];
+    const original = new THREE.Matrix4();
+    books.getMatrixAt(index, original);
+    taken.set(index, original);
+    books.setMatrixAt(index, new THREE.Matrix4().makeScale(0, 0, 0));
+    books.instanceMatrix.needsUpdate = true;
+    return { index, color: specs[index].color };
+  };
+  const returnBook = (token) => {
+    const original = taken.get(token.index);
+    if (!original) return;
+    books.setMatrixAt(token.index, original);
+    books.instanceMatrix.needsUpdate = true;
+    taken.delete(token.index);
+  };
   const top = 0.05 + 4 * 0.78;
   add(shelf,
     sphere(0.2, lit(0x2a6f9e, 0.3, 0.2), 0.75, top + 0.27, 0),
@@ -269,7 +287,7 @@ export function buildProps(screens) {
 
   // ---- coffee table and armchair
   const table = new THREE.Group();
-  table.position.set(-4.4, 0, 1.6);
+  table.position.set(-3.7, 0, 1.6);
   group.add(table);
   add(table,
     rbox(1.1, 0.05, 0.7, lit(0x2a2018, 0.3, 0.1), 0, 0.42, 0, 0.02),
@@ -336,6 +354,24 @@ export function buildProps(screens) {
   contact(5.55, 2.6, 3.3, 2.7, 0.6);
   tag("bed", 2.8, 0.9, 2.2, 5.55, 0.6, 2.6);
 
+  // ---- light switches beside the door
+  const switchPlate = rbox(0.03, 0.4, 0.15, lit(0xf1f3f6, 0.4), -6.985, 1.3, 4.72, 0.01);
+  group.add(switchPlate);
+  const rockers = {};
+  for (const [name, y] of [["main", 1.4], ["lamps", 1.2]]) {
+    const rocker = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.06), lit(0xd9dde4, 0.35));
+    rocker.position.set(-6.955, y, 4.72);
+    rocker.castShadow = true;
+    group.add(rocker);
+    rockers[name] = rocker;
+    tag(`switch-${name}`, 0.2, 0.2, 0.26, -6.9, y, 4.72);
+  }
+  const setSwitch = (name, on) => {
+    if (rockers[name]) rockers[name].rotation.z = on ? 0.35 : -0.35;
+  };
+  setSwitch("main", true);
+  setSwitch("lamps", true);
+
   // ---- plants
   const leafGeometry = new THREE.SphereGeometry(0.16, 10, 8);
   const leafMaterials = [0x1f7a4f, 0x2b8a4a, 0x186a45].map((c) => lit(c, 0.6));
@@ -365,7 +401,7 @@ export function buildProps(screens) {
   };
   makePlant(-6.2, -4.4, 1.7, 0x2a3548);
   makePlant(6.3, -4.3, 1.5, 0xd9d3c4);
-  makePlant(-6.3, 4.2, 1.4, 0x8a5a3a);
+  makePlant(-2.2, 4.3, 1.4, 0x8a5a3a);
   makePlant(6.3, 0.0, 1.3, 0x2a3548);
   tag("plant", 0.8, 1.6, 0.8, 6.3, 0.9, 0.0);
 
@@ -379,5 +415,5 @@ export function buildProps(screens) {
     }
   };
 
-  return { group, lamps, plants, hotspots, animate };
+  return { group, lamps, plants, hotspots, animate, takeBook, returnBook, setSwitch };
 }

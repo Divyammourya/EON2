@@ -62,6 +62,9 @@ export class Eon {
     this.lie = 0;
     this.lieTarget = 0;
     this.bedPose = null;
+    this.sit = 0;
+    this.sitTarget = 0;
+    this.seatPose = null;
     this.hop = 0;
     this.alert = 0;
 
@@ -133,6 +136,29 @@ export class Eon {
     this.halo = halo;
     this.rig.add(halo);
 
+    // a book to carry and read
+    this.bookClosed = new THREE.Group();
+    this.bookOpen = new THREE.Group();
+    this.bookMaterial = new THREE.MeshStandardMaterial({ color: 0x7a2e2e, roughness: 0.7 });
+    const pageMaterial = new THREE.MeshStandardMaterial({ color: 0xf3ecd8, roughness: 0.9 });
+    this.bookClosed.add(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.1), this.bookMaterial));
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.09), pageMaterial);
+    pages.position.x = 0.01;
+    this.bookClosed.add(pages);
+    for (const side of [-1, 1]) {
+      const half = new THREE.Group();
+      half.position.x = side * 0.0;
+      half.rotation.y = -side * 0.55;
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.03), this.bookMaterial);
+      cover.position.set(side * 0.17, 0, 0.03);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.45, 0.025), pageMaterial);
+      leaf.position.set(side * 0.17, 0, 0.0);
+      half.add(cover, leaf);
+      this.bookOpen.add(half);
+    }
+    this.bookClosed.visible = this.bookOpen.visible = false;
+    this.body.add(this.bookClosed, this.bookOpen);
+
     // thinking dots and sleeping Zs
     this.dots = [];
     for (let i = 0; i < 3; i++) {
@@ -179,6 +205,31 @@ export class Eon {
     if (pose) this.bedPose = pose;
   }
 
+  /** Sits on a seat (pose = {x, y, z, heading}) or stands up (null). */
+  sitOn(pose) {
+    this.sitTarget = pose ? 1 : 0;
+    if (pose) this.seatPose = pose;
+  }
+
+  get sitting() {
+    return this.sitTarget === 1;
+  }
+
+  /** Holds a book: ``carried`` closed at its side, or ``open`` in front for reading. */
+  holdBook(color, mode) {
+    this.bookMaterial.color.set(color);
+    this.bookClosed.visible = mode === "carried";
+    this.bookOpen.visible = mode === "open";
+    this.bookClosed.position.set(0.95, -0.9, 0.45);
+    this.bookClosed.rotation.set(0, 0.4, 0);
+    this.bookOpen.position.set(0, -0.95, 0.72);
+    this.bookOpen.rotation.set(-0.35, 0, 0);
+  }
+
+  putBookAway() {
+    this.bookClosed.visible = this.bookOpen.visible = false;
+  }
+
   get lying() {
     return this.lie > 0.5;
   }
@@ -198,19 +249,33 @@ export class Eon {
     const moving = walker.moving && lie < 0.05;
     const s = Math.sin(walker.phase);
 
-    // place the rig: on the floor, or on the mattress
-    const bed = this.bedPose;
-    this.rig.position.x = bed ? walker.x + (bed.x - walker.x) * lie : walker.x;
-    this.rig.position.z = bed ? walker.z + (bed.z - walker.z) * lie : walker.z;
+    // place the rig: on the floor, on a seat, or on the mattress
+    const bed = this.bedPose, seat = this.seatPose;
+    this.sit += (this.sitTarget - this.sit) * Math.min(1, dt * 3);
+    if (Math.abs(this.sit - this.sitTarget) < 0.002) this.sit = this.sitTarget;
+    const sit = this.sit;
+    const mix = (from, to, k) => from + (to - from) * k;
+    const turn = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+    let px = walker.x, pz = walker.z, yaw = walker.heading;
+    if (seat && sit > 0) {
+      px = mix(px, seat.x, sit);
+      pz = mix(pz, seat.z, sit);
+      yaw = turn(yaw, seat.heading, sit);
+    }
+    if (bed && lie > 0) {
+      px = mix(walker.x, bed.x, lie);
+      pz = mix(walker.z, bed.z, lie);
+      yaw = turn(walker.heading, bed.heading, lie);
+    }
     const onPlatform = Math.hypot(walker.x, walker.z) < 1.3;
-    this.rig.position.y = (onPlatform ? 0.1 : 0) * (1 - lie) + (bed ? bed.y * lie : 0);
-    this.rig.rotation.y = bed && lie > 0.01 ? walker.heading + (bed.heading - walker.heading) * lie : walker.heading;
+    this.rig.position.set(px, (onPlatform ? 0.1 : 0) * (1 - lie) * (1 - sit) + (bed ? bed.y * lie : 0), pz);
+    this.rig.rotation.y = yaw;
 
     // feet and bob
-    this.feet[0].position.z = s * 0.3 * moving;
-    this.feet[1].position.z = -s * 0.3 * moving;
-    this.feet[0].position.y = -1.78 + Math.max(0, Math.cos(walker.phase)) * 0.14 * moving;
-    this.feet[1].position.y = -1.78 + Math.max(0, -Math.cos(walker.phase)) * 0.14 * moving;
+    this.feet[0].position.z = s * 0.3 * moving + sit * 0.5;
+    this.feet[1].position.z = -s * 0.3 * moving + sit * 0.5;
+    this.feet[0].position.y = -1.78 + Math.max(0, Math.cos(walker.phase)) * 0.14 * moving + sit * 0.3;
+    this.feet[1].position.y = -1.78 + Math.max(0, -Math.cos(walker.phase)) * 0.14 * moving + sit * 0.3;
 
     if (this.expressionUntil && performance.now() > this.expressionUntil) {
       this.expression = "neutral";
@@ -221,14 +286,17 @@ export class Eon {
     const hopHeight = Math.sin(this.hop * PI) * 0.35;
     const bob = moving ? Math.abs(Math.sin(walker.phase)) * 0.045 : Math.sin(t * 1.4) * 0.025;
     const typing = this.mood === "typing" ? Math.sin(t * 14) * 0.012 : 0;
-    this.body.position.y = (1.02 + bob + pose.lift + hopHeight + typing) * (1 - lie) + 0.22 * lie;
+    const standingY = 1.02 + bob + pose.lift + hopHeight + typing;
+    const sittingY = (seat ? seat.y : 0.55) + 0.93 + typing;
+    this.body.position.y = (standingY * (1 - sit) + sittingY * sit) * (1 - lie) + 0.22 * lie;
     this.body.rotation.x = (moving ? 0.07 : this.mood === "typing" ? 0.12 : 0) * (1 - lie) - (PI / 2) * lie;
     this.body.rotation.z = (moving ? s * 0.03 : 0) * (1 - lie);
 
     // eyes: blink, expression, thinking glance
     const asleep = this.mood === "asleep";
+    const reading = this.mood === "reading";
     const blink = !asleep && t % 4.5 < 0.13 ? 0.12 : 1;
-    const glance = this.mood === "thinking" ? 0.12 : 0;
+    const glance = this.mood === "thinking" ? 0.12 : reading ? -0.1 : 0;
     const alarm = this.mood === "alert" ? 1.25 : 1;
     this.eyes.forEach((eye) => {
       eye.scale.set(pose.eyeX * alarm, (asleep ? 0.08 : pose.eyeY * blink) * alarm, 1);

@@ -2,6 +2,10 @@
 // things the room already knows without asking the laptop.
 
 const RULES = [
+  ["lights", "switches", /\b(lights?|lamps?)\s+(on|off|out)\b|\b(turn|switch|flip|put|shut|kill|dim)\b.{0,20}\b(lights?|lamps?)\b/i],
+  ["leave", "door", /\b(go (out|outside|for a walk)|step outside|take a walk|go to the gate|leave the (room|house)|get some air)\b/i],
+  ["read", "books", /\b(read|reading)\b.{0,30}\b(book|novel|story)\b|\b(book|novel)\b.{0,30}\b(bed|sofa|couch|chair)\b|\b(pick|take|fetch|grab) (a |up a |out a )?book\b|\bread (a|something)\b/i],
+  ["sit", "sofa", /\b(sit|take a seat|have a seat|relax)\b/i],
   ["sleep", "bed", /\b(sleep|good ?night|bed ?time|go to bed|nap|tired|time to rest)\b/i],
   ["wake", "home", /\b(wake up|good morning|get up|rise and shine)\b/i],
   ["home", "home", /\b(come back|go home|come here|platform|centre|center)\b/i],
@@ -23,11 +27,23 @@ const RULES = [
  * Works out where EON should go for a request.
  *
  * @param {string} text What the user typed or said.
- * @returns {{kind: string, station: string}} The kind of request and the place in the room.
+ * @returns {{kind: string, station: string, detail?: object}} The kind of request, the place in the room, and extras (lights, seat).
  */
 export function classify(text) {
   for (const [kind, station, pattern] of RULES) {
-    if (pattern.test(text)) return { kind, station };
+    if (!pattern.test(text)) continue;
+    if (kind === "lights") {
+      const lampsOnly = /\blamps?\b/i.test(text) && !/\blights?\b/i.test(text);
+      const action = /\b(off|out|dim|kill|shut)\b/i.test(text) ? "off" : /\bon\b/i.test(text) ? "on" : "toggle";
+      return { kind, station, detail: { target: lampsOnly ? "lamps" : "all", action } };
+    }
+    if (kind === "read" || kind === "sit") {
+      const seat = /\b(bed|sleep)\b/i.test(text) ? "bed"
+        : /\b(armchair|arm chair|chair)\b/i.test(text) ? "armchair"
+        : /\b(desk|computer)\b/i.test(text) ? "desk" : "sofa";
+      return { kind, station: seat === "bed" ? "bed" : seat === "desk" ? "computer" : seat, detail: { seat } };
+    }
+    return { kind, station };
   }
   return { kind: "question", station: "computer" };
 }
@@ -53,8 +69,18 @@ export function weatherLine(weather) {
  * @param {Date} now The current time.
  * @returns {string|null} The answer, or null when the laptop should be asked.
  */
-export function localReply(kind, state, now = new Date()) {
+export function localReply(kind, state, now = new Date(), detail = {}) {
   switch (kind) {
+    case "lights":
+      return detail.target === "lamps"
+        ? `The lamps are ${detail.on ? "on" : "off"}, sir.`
+        : `Lights ${detail.on ? "on" : "off"}, sir.`;
+    case "leave":
+      return "A breath of fresh air, sir. Call me back when you need me.";
+    case "read":
+      return "A good book and a comfortable seat, sir. Do carry on.";
+    case "sit":
+      return "Very well, sir. Taking a seat.";
     case "weather":
       return weatherLine(state?.weather);
     case "time":

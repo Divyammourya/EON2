@@ -6,8 +6,10 @@
 
 import * as THREE from "three";
 import { RoomEnvironment } from "/sanctuary/vendor/RoomEnvironment.js";
+import { Activities } from "./activities.js";
 import { CameraRig } from "./camera.js";
 import { Director } from "./director.js";
+import { buildEntrance } from "./entrance.js";
 import { Eon } from "./eon.js";
 import { Hud } from "./hud.js";
 import { classify, localReply, weatherLine } from "./intents.js";
@@ -50,7 +52,10 @@ const props = buildProps(screens);
 const eon = new Eon();
 const walker = new Walker({ bounds: WALK_BOUNDS, obstacles: OBSTACLES });
 const director = new Director(eon, walker);
-scene.add(shell.group, props.group, eon.rig);
+const activities = new Activities(director, eon, props);
+const entrance = buildEntrance();
+scene.add(shell.group, props.group, entrance.group, eon.rig);
+const switches = { main: true, lamps: true };
 const lighting = new Lighting(scene, shell, props.lamps);
 
 // ---- live facts
@@ -152,14 +157,29 @@ async function ask(raw) {
   idleFor = 0;
   hud.closeCard();
   screens.clearAnswer();
-  const { kind, station } = classify(text);
-  const local = localReply(kind, currentState());
+  activities.cancel();
+  const { kind, station, detail } = classify(text);
+  if (kind === "lights") {
+    const names = detail.target === "lamps" ? ["lamps"] : ["main", "lamps"];
+    detail.on = detail.action === "toggle" ? !names.some((n) => switches[n]) : detail.action === "on";
+    detail.names = names;
+  }
+  const local = localReply(kind, currentState(), new Date(), detail);
   let settled = false;
   const answer = local ? Promise.resolve({ reply: local }) : serverAnswer(text);
   answer.then(() => { settled = true; });
-  const walk = kind === "sleep" ? director.sleep() : director.goTo(station);
+  let walk;
+  if (kind === "sleep") walk = director.sleep();
+  else if (kind === "leave") walk = director.leave();
+  else if (kind === "read") walk = activities.readBook(detail.seat);
+  else if (kind === "sit") walk = activities.sitAt(detail.seat);
+  else walk = director.goTo(station);
   if (kind === "sleep") autoSlept = false;
+  if (kind === "lights") {
+    walk = walk.then(() => detail.names.forEach((n) => { switches[n] = detail.on; props.setSwitch(n, detail.on); }));
+  }
   walk.then(() => {
+    if (station === "computer" && kind === "question" && !director.pending) director.sit("desk");
     if (!settled) waiting = station === "computer" ? "typing" : "thinking";
   });
   const [result] = await Promise.all([answer, walk]);
@@ -178,8 +198,15 @@ async function ask(raw) {
 /** What a click on a piece of furniture does. */
 async function visit(name) {
   if (busy) return;
+  activities.cancel();
   if (name === "computer" && screens.answer) {
     hud.showCard();
+    return;
+  }
+  if (name.startsWith("switch-")) {
+    const lamps = name === "switch-lamps";
+    const on = lamps ? switches.lamps : switches.main;
+    await ask(`turn ${on ? "off" : "on"} the ${lamps ? "lamps" : "lights"}`);
     return;
   }
   if (name === "bed") {
@@ -247,6 +274,7 @@ function chooseMood() {
   if (director.asleep) return "asleep";
   if (performance.now() < alarmUntil) return "alert";
   if (waiting) return waiting;
+  if (activities.reading) return "reading";
   if (hud.bubbleOpen || hud.speaking) return "speaking";
   if (currentState().coding && director.station === "computer") return "typing";
   return "idle";
@@ -269,7 +297,11 @@ function secondTick() {
   }
 
   idleFor += 1;
-  if (busy || director.pending || hud.bubbleOpen) return;
+  if (busy || director.pending || hud.bubbleOpen || activities.active) return;
+  if (director.outside) {
+    if (idleFor > 45) director.goTo("home");
+    return;
+  }
   const night = hour >= 23 || hour < 6;
   if (director.asleep) {
     if (autoSlept && !night) { autoSlept = false; director.goTo("home"); }
@@ -281,12 +313,21 @@ function secondTick() {
     return;
   }
   if (currentState().coding && director.station !== "computer") {
-    director.goTo("computer");
+    director.goTo("computer").then(() => { if (!director.pending) director.sit("desk"); });
     return;
   }
   if (idleFor > nextIdle) {
     idleFor = 0;
     nextIdle = 22 + Math.random() * 30;
+    const roll = Math.random();
+    if (!night && roll < 0.22) {
+      activities.readBook(["sofa", "armchair", "bed"][Math.floor(Math.random() * 3)]);
+      return;
+    }
+    if (roll < 0.34) {
+      activities.sitAt(["sofa", "armchair"][Math.floor(Math.random() * 2)], 25);
+      return;
+    }
     const spots = IDLE_SPOTS.filter((s) => s !== director.station);
     director.goTo(spots[Math.floor(Math.random() * spots.length)]);
   }
@@ -304,7 +345,8 @@ renderer.setAnimationLoop(() => {
   const t = clock.elapsedTime;
   const env = outside.update(dt, hourNow(), currentState().weather);
   const alarm = performance.now() < alarmUntil ? 1 : 0;
-  lighting.update(env, alarm, t);
+  lighting.update(env, alarm, t, switches);
+  entrance.update(dt, director.outside || (walker.x < -5.1 && Math.abs(walker.z - 3.9) < 1.3), director.outside || walker.x < -9);
 
   director.update(dt, camera.position);
   eon.setMood(chooseMood());
@@ -321,4 +363,4 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-window.__eon = { ask, visit, director, eon, walker, screens, camera: cameraRig, hud, scene, room: ROOM, stations: STATIONS, weatherLine, state: () => state };
+window.__eon = { ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, hud, scene, room: ROOM, stations: STATIONS, weatherLine, state: () => state };

@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { add, box, glow, lit, put, CYAN } from "./builders.js";
-import { ROOM, WINDOW } from "./layout.js";
+import { DOOR, ROOM, WINDOW } from "./layout.js";
 import { floorTextures, plasterTextures, glassDropsTexture } from "./textures.js";
 
 const WALL_THICKNESS = 0.28;
@@ -69,9 +69,15 @@ export function buildShell() {
   backBox(x1, 7, 0, RH);
   backBox(x0, x1, 0, y0);
   backBox(x0, x1, y1, RH);
-  const leftWall = box(WALL_THICKNESS, RH, RD + WALL_THICKNESS, leftMat, -7 - WALL_THICKNESS / 2, RH / 2, -WALL_THICKNESS / 2);
-  group.add(leftWall);
-  left.push(leftWall);
+  const leftBox = (z0, z1, y0, y1) => {
+    const mesh = box(WALL_THICKNESS, y1 - y0, z1 - z0, leftMat, -7 - WALL_THICKNESS / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    group.add(mesh);
+    left.push(mesh);
+  };
+  const doorZ0 = DOOR.z - DOOR.width / 2, doorZ1 = DOOR.z + DOOR.width / 2;
+  leftBox(-5 - WALL_THICKNESS, doorZ0, 0, RH);
+  leftBox(doorZ1, 5 + WALL_THICKNESS, 0, RH);
+  leftBox(doorZ0, doorZ1, DOOR.height, RH);
 
   // front and right walls: one-sided, so they vanish from outside
   const veil = new THREE.MeshStandardMaterial({ color: 0x8d9aae, roughness: 0.95 });

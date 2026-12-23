@@ -37,8 +37,9 @@ export class Lighting {
    * @param {object} env What ``Outside.update`` returned.
    * @param {number} alarm 0 to 1: how strongly the room should flash for an alarm.
    * @param {number} t Seconds since the page started.
+   * @param {{main: boolean, lamps: boolean}} switches The wall switches.
    */
-  update(env, alarm, t) {
+  update(env, alarm, t, switches = { main: true, lamps: true }) {
     const { daylight, cloud, sunDirection, moonDirection, twilight, flash, wet } = env;
     const sunPower = daylight * (1 - cloud * 0.75);
 
@@ -57,15 +58,16 @@ export class Lighting {
     // lamps come on as the room darkens, and a little in grey weather
     const dark = clamp(1 - daylight * 0.9 + cloud * 0.25 + (wet ? 0.15 : 0));
     const pulse = alarm ? 0.6 + 0.4 * Math.sin(t * 9) : 0;
-    this.centre.intensity = 3 + dark * 9 + alarm * 6;
+    const main = switches.main ? 1 : 0, lampsOn = switches.lamps ? 1 : 0;
+    this.centre.intensity = (3 + dark * 9) * main + alarm * 6;
     this.centre.color.set(0xffe8cc).lerp(new THREE.Color(0xff5a5a), alarm * (0.5 + 0.5 * Math.sin(t * 9)));
     for (const lamp of this.lamps) {
-      lamp.light.intensity = lamp.base * (0.15 + dark * 1.2);
-      for (const material of lamp.materials) material.emissiveIntensity = 0.15 + dark * 1.5;
+      lamp.light.intensity = lamp.base * (0.15 + dark * 1.2) * lampsOn;
+      for (const material of lamp.materials) material.emissiveIntensity = lampsOn ? 0.15 + dark * 1.5 : 0.03;
     }
-    for (const disc of this.shell.downlights) disc.material.emissiveIntensity = 0.3 + dark * 2.2;
+    for (const disc of this.shell.downlights) disc.material.emissiveIntensity = main ? 0.3 + dark * 2.2 : 0.02;
     for (const strip of this.shell.cove) {
-      strip.material.emissiveIntensity = 0.3 + dark * 1.2 + pulse * 1.5;
+      strip.material.emissiveIntensity = (main ? 0.3 + dark * 1.2 : 0.02) + pulse * 1.5;
       strip.material.emissive.set(0xbfdcff).lerp(new THREE.Color(0xff4040), pulse);
     }
     this.shell.drops.material.opacity = wet ? 0.55 : 0;

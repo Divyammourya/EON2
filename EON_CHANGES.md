@@ -596,3 +596,12 @@ offline and over Tailscale. The old single-file page is kept as `sanctuary/class
 - `intents.js`: routes requests (weather, time, reminders, music, art, rest, everything else to
   the computer) and answers local facts without calling the model.
 - Tests: `tests/test_room.py` (serving, path safety) and `tests/test_sanctuary_walker.py` (Node).
+
+### Sanctuary: door, light switches, sitting and reading
+
+- `entrance.js` builds the doorway's door, a porch, a stone path and a gate; the left wall in `shell.js` now has a real opening.
+- Light switch board by the door (`props.js`): the `main` rocker controls ceiling light, downlights and cove, `lamps` the lamps. `lighting.update` takes the switch state. Say "turn off the lights" or click a rocker; EON walks to the board first.
+- `eon.js` can sit (`sitOn`) on the sofa, armchair or desk chair (`SEATS` in `layout.js`) and carry or read a book (`holdBook`, mood `reading`).
+- `activities.js` (`Activities`): fetch a book from the shelf (`takeBook`) and read it on the bed, sofa or armchair, then reshelve it; or just sit. Any new request cancels it and the book goes back.
+- `director.js` now stands up from sitting as well as lying, and `leave()` walks out through the door to the gate (`OUTSIDE_SPOTS`); it comes back in when asked anything else.
+- `intents.js` adds `lights`, `leave`, `read` and `sit`. The coffee table moved east so the sofa and door have walkable approaches (covered by `tests/test_sanctuary_walker.py`).
