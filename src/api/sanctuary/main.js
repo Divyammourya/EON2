@@ -182,7 +182,16 @@ async function ask(raw) {
     if (station === "computer" && kind === "question" && !director.pending) director.sit("desk");
     if (!settled) waiting = station === "computer" ? "typing" : "thinking";
   });
-  const [result] = await Promise.all([answer, walk]);
+  let result;
+  try {
+    [result] = await Promise.all([answer, walk]);
+  } catch (error) {
+    // A failed movement must not leave the whole Sanctuary permanently busy.
+    waiting = null;
+    hud.say("I could not reach that part of the room. Please try again.");
+    busy = false;
+    return;
+  }
   waiting = null;
   const reply = result.reply;
   if (station === "computer") screens.showAnswer(text, reply);
