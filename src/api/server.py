@@ -13,7 +13,8 @@ Endpoints
 ---------
 ``GET  /``        The page the phone opens (``phone.html``), with its
                   manifest and icons.
-``GET  /sanctuary`` The interactive Three.js 3D room.
+``GET  /sanctuary`` The interactive Three.js 3D room; its scripts and the
+                    vendored Three.js are served from ``/sanctuary/<file>``.
 ``POST /login``   Checks the passcode, nothing else.
 ``POST /reminders``  Reminders now due that the phone has not shown.
 ``POST /ask``     ``{"text": "..."}`` -> ``{"reply": "..."}``
@@ -84,7 +85,13 @@ HOLOGRAM_PATH = Path(__file__).with_name("hologram.js")
 #: EON's room: a 2D scene around the face, filled with live data.
 ROOM_PATH = Path(__file__).with_name("room.html")
 #: The interactive Three.js Sanctuary, kept separate from the live-data room.
-SANCTUARY_PATH = Path(__file__).with_name("eon_room.html")
+SANCTUARY_DIR = Path(__file__).with_name("sanctuary")
+SANCTUARY_PATH = SANCTUARY_DIR / "index.html"
+_SANCTUARY_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+}
 ROOM_SCRIPT_PATH = Path(__file__).with_name("room.js")
 
 #: Where a generated passcode is kept. ``data/`` is ignored by git.
@@ -235,6 +242,20 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(status, {"error": message})
         return False
 
+    def _send_sanctuary_file(self, name: str) -> None:
+        """Serves one file of the 3D Sanctuary, and nothing outside its folder.
+
+        Args:
+            name: Path below the Sanctuary folder, such as ``main.js``.
+        """
+        target = (SANCTUARY_DIR / name).resolve()
+        kind = _SANCTUARY_TYPES.get(target.suffix)
+        inside = SANCTUARY_DIR.resolve() in target.parents
+        if not (kind and inside and target.is_file()):
+            self._json(404, {"error": "No such file."})
+            return
+        self._send(200, target.read_bytes(), kind)
+
     def _json_body(self) -> dict | None:
         try:
             return json.loads(self._raw or b"{}")
@@ -256,6 +277,10 @@ class _Handler(BaseHTTPRequestHandler):
 
         if self.path == "/sanctuary":
             self._send(200, SANCTUARY_PATH.read_bytes(), "text/html; charset=utf-8")
+            return
+
+        if self.path.startswith("/sanctuary/"):
+            self._send_sanctuary_file(self.path.partition("?")[0][len("/sanctuary/"):])
             return
 
         if self.path == "/room.js":

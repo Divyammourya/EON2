@@ -316,7 +316,18 @@ def test_the_3d_sanctuary_is_served_without_a_passcode(address):
     status, page = get(address + "/sanctuary")
     assert status == 200
     assert b"EON's Sanctuary" in page
-    assert b"from 'three'" in page
+    assert b"/sanctuary/main.js" in page
+
+
+def test_the_sanctuary_serves_its_scripts_and_vendored_three(address):
+    for name in ("main.js", "walker.js", "vendor/three.module.min.js", "vendor/RoundedBoxGeometry.js"):
+        status, body = get(address + "/sanctuary/" + name)
+        assert status == 200 and body, name
+
+
+def test_the_sanctuary_serves_nothing_outside_its_folder(address):
+    for path in ("/sanctuary/../room.js", "/sanctuary/../server.py", "/sanctuary/missing.js", "/sanctuary/vendor"):
+        assert get(address + path)[0] == 404, path
 
 
 def test_the_live_state_needs_the_passcode(address):

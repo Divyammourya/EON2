@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- EON's Sanctuary: a furnished 3D room where EON walks to the right place for each request. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EON's Sanctuary</title>
+<meta name="description" content="A furnished 3D room for EON: it walks to the weather screen, the computer, the TV or the bed depending on what you ask.">
+<style>
+:root{color-scheme:dark;--bg:#03060d;--glow:#4dd0e1;--text:#e6f4ff;--panel:#0d2038d9}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif;overflow:hidden}
+#stage,canvas{width:100%;height:100%;display:block;touch-action:none}
+h1{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:14px;margin:0;font-size:17px;font-weight:600;text-shadow:0 0 12px var(--glow)}
+h1 small{display:block;font-size:12px;font-weight:400;opacity:.7}
+#top{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:68vw;font-size:12px}
+a{color:var(--glow)}
+button,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid #2b6b8a;border-radius:18px;padding:6px 13px;backdrop-filter:blur(6px)}
+button{cursor:pointer}
+button:hover,button.on{border-color:var(--glow);box-shadow:0 0 12px #4dd0e166}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:min(700px,94vw);display:grid;gap:6px}
+#chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#f{display:flex;gap:6px}
+#q{flex:1;border-radius:20px;min-width:0}
+#mic.on{background:#7a1f2b;border-color:#ff6b6b}
+#bubble{position:fixed;max-width:min(330px,80vw);padding:8px 12px;border-radius:14px;background:#06182cee;border:1px solid var(--glow);box-shadow:0 0 18px #4dd0e155;transform:translate(-50%,-100%);display:none;cursor:pointer;line-height:1.35}
+#bubble small{display:block;margin-top:4px;color:var(--glow)}
+#note{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 54px);font-size:12px;opacity:.85;max-width:60vw}
+#note button{padding:3px 10px;font-size:12px;margin-left:6px}
+#card{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#02050bcc;z-index:5}
+#card .box{width:min(620px,92vw);max-height:78vh;overflow:auto;background:#07182cf2;border:1px solid var(--glow);border-radius:18px;padding:18px 20px;box-shadow:0 0 30px #4dd0e155}
+#card h2{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--glow);letter-spacing:.06em;text-transform:uppercase}
+#card p{margin:8px 0;line-height:1.5;white-space:pre-wrap}
+#card .q{opacity:.65}
+#card button{margin-top:10px}
+#fail{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
+</style>
+<script type="importmap">{"imports":{"three":"/sanctuary/vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="stage"></div>
+<h1>EON's Sanctuary<small>Always here. Always learning.</small></h1>
+<div id="note"></div>
+<div id="top">
+  <a href="/room">Live-data room</a>
+  <button data-view="inside" class="on">Inside</button>
+  <button data-view="outside">Outside</button>
+  <button data-view="follow">Follow EON</button>
+  <button id="mute">Sound on</button>
+</div>
+<div id="bubble"></div>
+<div id="card"><div class="box"><h2>EON's answer</h2><p class="q" id="cardQ"></p><p id="cardA"></p><button id="cardClose">Close</button></div></div>
+<div id="bar">
+  <div id="chips"></div>
+  <form id="f" autocomplete="off">
+    <input id="q" placeholder="Talk to EON…" aria-label="Talk to EON">
+    <button type="button" id="mic" title="Speak">Mic</button>
+    <button type="submit" id="go">Send</button>
+  </form>
+</div>
+<div id="fail"><div id="failText">EON could not start.</div></div>
+<script>
+setTimeout(function () {
+  if (!window.__eon) {
+    var fail = document.getElementById("fail");
+    fail.style.display = "flex";
+    document.getElementById("failText").textContent =
+      "EON could not start. Your browser may not support WebGL, or the page files did not load.";
+  }
+}, 9000);
+</script>
+<script type="module" src="/sanctuary/main.js"></script>
+</body>
+</html>

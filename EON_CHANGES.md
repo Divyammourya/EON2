@@ -576,3 +576,23 @@ A room around the hologram, opened from the phone page's **Room** button or at `
 
 - The room is read-mostly: the chat bar sends text and shows the reply in a speech bubble; voice stays on the phone page.
 - CPU and RAM use Win32 calls on Windows. That path could not be run where this was written, so if the System screen shows no CPU or Memory, that reader is the place to look.
+
+## EON's Sanctuary, second version (3D)
+
+The Sanctuary (`/sanctuary`) is now a set of small ES modules in `src/api/sanctuary/`
+instead of one page, and Three.js is vendored in `sanctuary/vendor/` so it works
+offline and over Tailscale. The old single-file page is kept as `sanctuary/classic.html`.
+
+- `shell.js`, `props.js`, `paintings.js`, `textures.js`: a real-looking room (plaster walls,
+  oak floor, curtains, bed, sofa, armchair, desk and chair, TV, bookshelf with instanced books,
+  plants, lamps, Taj Mahal and Krishna paintings). Back and left walls are solid and fade when the
+  camera goes behind them; front, right and ceiling vanish from outside.
+- `outside.js`, `lighting.js`: a 3D sky for the real hour and weather (sun, moon, stars, clouds,
+  rain, snow, fog, storms), with sun and moon shining through the window and lamps that come on.
+- `screens.js`: live weather panel, TV (music, time, CPU/RAM), monitor (answers), reminder board
+  (reminders, timer, lists) and a working wall clock, all from `/state`.
+- `walker.js`, `director.js`, `eon.js`: grid A* path-finding around the furniture; EON walks to the
+  right station, lies on the bed with Zs, types at the desk, reacts to alarms and wanders when idle.
+- `intents.js`: routes requests (weather, time, reminders, music, art, rest, everything else to
+  the computer) and answers local facts without calling the model.
+- Tests: `tests/test_room.py` (serving, path safety) and `tests/test_sanctuary_walker.py` (Node).
