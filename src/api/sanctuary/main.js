@@ -14,11 +14,15 @@ import { Eon } from "./eon.js";
 import { Hud } from "./hud.js";
 import { classify, localReply, weatherLine } from "./intents.js";
 import { Lighting } from "./lighting.js";
-import { ROOM, OBSTACLES, WALK_BOUNDS, STATIONS } from "./layout.js";
+import { ROOM, FLOORS, OBSTACLES_BY_FLOOR, WALK_BOUNDS, STATIONS, floorY } from "./layout.js";
+import { buildAttic } from "./attic.js";
+import { buildBedroom } from "./bedroom.js";
+import { buildCirculation } from "./circulation.js";
+import { buildHouse } from "./house.js";
+import { buildLibrary } from "./library.js";
 import { Outside } from "./outside.js";
 import { buildProps } from "./props.js";
 import { Screens } from "./screens.js";
-import { buildShell } from "./shell.js";
 import { Walker } from "./walker.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +32,7 @@ const store = { get(key) { try { return localStorage.getItem(key); } catch (e) {
 const DEMO_WEATHER = { place: "Agra", temperature: 24, feels_like: 25, humidity: 48, wind: 9, description: "Clear sky", wet: false, code: 0 };
 const params = new URLSearchParams(location.search);
 const IDLE_SPOTS = ["window", "books", "taj", "krishna", "plant", "tv", "weather", "clock", "home"];
+const UPSTAIRS_SPOTS = ["dresser", "bedtv", "library", "shelves", "fireplace", "telescope", "arcade", "records"];
 
 // ---- renderer, scene, camera
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -46,17 +51,29 @@ const cameraRig = new CameraRig(camera, renderer.domElement);
 
 // ---- the world
 const outside = new Outside(scene);
-const shell = buildShell();
+const house = buildHouse();
+const circulation = buildCirculation();
 const screens = new Screens();
 const props = buildProps(screens);
+const rooms = [props, buildBedroom(), buildLibrary(), buildAttic()];
 const eon = new Eon();
-const walker = new Walker({ bounds: WALK_BOUNDS, obstacles: OBSTACLES });
-const director = new Director(eon, walker);
+const walker = new Walker({ bounds: WALK_BOUNDS, floors: OBSTACLES_BY_FLOOR });
+const director = new Director(eon, walker, circulation.lift);
 const activities = new Activities(director, eon, props);
 const entrance = buildEntrance();
-scene.add(shell.group, props.group, entrance.group, eon.rig);
+rooms.forEach((room, k) => house.floors[k].group.add(room.group));
+for (let k = 0; k < FLOORS; k++) {
+  const stairs = circulation.floorGroup(k);
+  stairs.position.y = 0; // the floor group already sits at the floor's height
+  house.floors[k].group.add(stairs);
+}
+scene.add(house.group, circulation.cabin, entrance.group, eon.rig);
+const hotspots = rooms.flatMap((room) => room.hotspots);
 const switches = { main: true, lamps: true };
-const lighting = new Lighting(scene, shell, props.lamps);
+const lighting = new Lighting(scene, house, rooms.flatMap((room) => room.lamps));
+let viewName = "inside";
+let floorChoice = null; // null: follow EON; otherwise a floor number
+let viewFloor = 0;
 
 // ---- live facts
 let state = null;
@@ -243,7 +260,8 @@ async function visit(name) {
 // ---- controls
 const hud = new Hud({
   ask,
-  view: (name) => { cameraRig.setView(name); hud.setView(name); },
+  view: (name) => { viewName = name; cameraRig.setView(name); hud.setView(name); },
+  floor: (choice) => { floorChoice = choice; },
   goLive: (code) => { store.set("eon.code", code); poll(); },
   passcode,
 });
@@ -255,7 +273,7 @@ renderer.domElement.addEventListener("pointerup", (event) => {
   raycaster.setFromCamera(new THREE.Vector2(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
     -((event.clientY - rect.top) / rect.height) * 2 + 1), camera);
-  const hit = raycaster.intersectObjects(props.hotspots, false)[0];
+  const hit = raycaster.intersectObjects(hotspots.filter((h) => h.userData.floor <= viewFloor), false)[0];
   if (hit) visit(hit.object.userData.station);
 });
 
@@ -321,14 +339,14 @@ function secondTick() {
     nextIdle = 22 + Math.random() * 30;
     const roll = Math.random();
     if (!night && roll < 0.22) {
-      activities.readBook(["sofa", "armchair", "bed"][Math.floor(Math.random() * 3)]);
+      activities.readBook(["sofa", "armchair", "bed", "reading", "beanbag"][Math.floor(Math.random() * 5)]);
       return;
     }
     if (roll < 0.34) {
       activities.sitAt(["sofa", "armchair"][Math.floor(Math.random() * 2)], 25);
       return;
     }
-    const spots = IDLE_SPOTS.filter((s) => s !== director.station);
+    const spots = (roll > 0.8 ? UPSTAIRS_SPOTS : IDLE_SPOTS).filter((s) => s !== director.station);
     director.goTo(spots[Math.floor(Math.random() * spots.length)]);
   }
 }
@@ -346,15 +364,29 @@ renderer.setAnimationLoop(() => {
   const env = outside.update(dt, hourNow(), currentState().weather);
   const alarm = performance.now() < alarmUntil ? 1 : 0;
   lighting.update(env, alarm, t, switches);
-  entrance.update(dt, director.outside || (walker.x < -5.1 && Math.abs(walker.z - 3.9) < 1.3), director.outside || walker.x < -9);
+  const atDoor = director.floor === 0 && walker.x < -5.1 && Math.abs(walker.z - 3.9) < 1.3;
+  entrance.update(dt, director.outside || atDoor, director.outside || walker.x < -9);
 
   director.update(dt, camera.position);
   eon.setMood(chooseMood());
   eon.update(dt, t, walker);
-  props.animate(t);
+  circulation.update(dt);
+  for (const room of rooms) room.animate(t);
+
+  viewFloor = floorChoice === null ? director.floor : floorChoice;
+  if (viewFloor !== lighting.floor) lighting.setFloor(viewFloor);
+  cameraRig.setFloor(floorY(viewFloor));
   cameraRig.update(dt, t, eon.rig.position, hud.bubbleOpen);
-  shell.fadeWalls(camera);
-  shell.showCeiling(camera.aspect >= 1);
+  const p = camera.position;
+  house.setMode({
+    floor: viewFloor,
+    closed: viewName === "house",
+    inside: Math.abs(p.x) < 7.6 && Math.abs(p.z) < 5.6,
+    ceilings: camera.aspect >= 1 && Math.abs(p.x) < 7.6 && Math.abs(p.z) < 5.6 && p.y < floorY(viewFloor) + 3.6,
+  });
+  house.fade(camera);
+  eon.rig.visible = viewName === "house" || director.level <= floorY(viewFloor) + 0.5 || director.outside;
+  hud.setFloor(viewFloor, floorChoice === null);
 
   head.copy(eon.rig.position);
   head.y += eon.lie > 0.5 ? 1.1 : 1.85;
@@ -363,4 +395,4 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-window.__eon = { ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, hud, scene, room: ROOM, stations: STATIONS, weatherLine, state: () => state };
+window.__eon = { house, circulation, rooms, ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, setFloor: (k) => { floorChoice = k; }, hud, scene, room: ROOM, stations: STATIONS, weatherLine, state: () => state };

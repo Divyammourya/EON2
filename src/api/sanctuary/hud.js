@@ -45,6 +45,9 @@ export class Hud {
     document.querySelectorAll("#top [data-view]").forEach((button) => {
       button.onclick = () => handlers.view(button.dataset.view);
     });
+    document.querySelectorAll("#top [data-floor]").forEach((button) => {
+      button.onclick = () => handlers.floor(button.dataset.floor === "auto" ? null : Number(button.dataset.floor));
+    });
     $("mute").onclick = (event) => {
       this.sound = !this.sound;
       event.target.textContent = this.sound ? "Sound on" : "Sound off";
@@ -160,6 +163,17 @@ export class Hud {
 
   get bubbleOpen() {
     return $("bubble").style.display === "block";
+  }
+
+  /** Highlights the floor chip that is showing. */
+  setFloor(floor, auto) {
+    const key = `${floor}|${auto}`;
+    if (key === this.floorKey) return;
+    this.floorKey = key;
+    document.querySelectorAll("#top [data-floor]").forEach((button) => {
+      const on = auto ? button.dataset.floor === "auto" : Number(button.dataset.floor) === floor;
+      button.classList.toggle("on", on);
+    });
   }
 
   setView(name) {

@@ -63,6 +63,7 @@ export class Eon {
     this.lieTarget = 0;
     this.bedPose = null;
     this.sit = 0;
+    this.level = 0;
     this.sitTarget = 0;
     this.seatPose = null;
     this.hop = 0;
@@ -268,7 +269,7 @@ export class Eon {
       yaw = turn(walker.heading, bed.heading, lie);
     }
     const onPlatform = Math.hypot(walker.x, walker.z) < 1.3;
-    this.rig.position.set(px, (onPlatform ? 0.1 : 0) * (1 - lie) * (1 - sit) + (bed ? bed.y * lie : 0), pz);
+    this.rig.position.set(px, this.level + (onPlatform && this.level === 0 ? 0.1 : 0) * (1 - lie) * (1 - sit) + (bed ? bed.y * lie : 0), pz);
     this.rig.rotation.y = yaw;
 
     // feet and bob

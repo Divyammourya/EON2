@@ -1,10 +1,27 @@
 // Decides where in the room a request belongs, and answers the few
 // things the room already knows without asking the laptop.
 
+import { SEAT_STATIONS } from "./layout.js";
+
+/** Refines a "go somewhere" request to the exact spot in the house. */
+function pickPlace(text, fallback) {
+  if (/\bup ?stairs|first floor\b/i.test(text)) return "bed";
+  if (/\bsecond floor\b/i.test(text)) return "library";
+  if (/\b(attic|top floor)\b/i.test(text)) return "telescope";
+  if (/\bstudy\b/i.test(text)) return "study";
+  return fallback;
+}
+
 const RULES = [
   ["lights", "switches", /\b(lights?|lamps?)\s+(on|off|out)\b|\b(turn|switch|flip|put|shut|kill|dim)\b.{0,20}\b(lights?|lamps?)\b/i],
   ["leave", "door", /\b(go (out|outside|for a walk)|step outside|take a walk|go to the gate|leave the (room|house)|get some air)\b/i],
   ["read", "books", /\b(read|reading)\b.{0,30}\b(book|novel|story)\b|\b(book|novel)\b.{0,30}\b(bed|sofa|couch|chair)\b|\b(pick|take|fetch|grab) (a |up a |out a )?book\b|\bread (a|something)\b/i],
+  ["go", "library", /\b(go|head|walk) (up ?stairs|to the (library|study|attic|bedroom|top floor|first floor|second floor))\b|\blibrary\b/i],
+  ["go", "telescope", /\b(telescope|stargaz\w*|attic|arcade|beanbag|play (a )?game|video ?games?)\b/i],
+  ["go", "records", /\b(records?|vinyl|gramophone|record player)\b/i],
+  ["go", "fireplace", /\b(fire ?place|warm up by the fire)\b/i],
+  ["go", "bed", /\b(bed ?room|wardrobe|dresser)\b/i],
+  ["go", "home", /\b(down ?stairs|ground floor|living room)\b/i],
   ["sit", "sofa", /\b(sit|take a seat|have a seat|relax)\b/i],
   ["sleep", "bed", /\b(sleep|good ?night|bed ?time|go to bed|nap|tired|time to rest)\b/i],
   ["wake", "home", /\b(wake up|good morning|get up|rise and shine)\b/i],
@@ -37,11 +54,15 @@ export function classify(text) {
       const action = /\b(off|out|dim|kill|shut)\b/i.test(text) ? "off" : /\bon\b/i.test(text) ? "on" : "toggle";
       return { kind, station, detail: { target: lampsOnly ? "lamps" : "all", action } };
     }
+    if (kind === "go") return { kind, station: pickPlace(text, station) };
     if (kind === "read" || kind === "sit") {
       const seat = /\b(bed|sleep)\b/i.test(text) ? "bed"
+        : /\b(beanbag|bean bag)\b/i.test(text) ? "beanbag"
+        : /\b(attic)\b/i.test(text) ? "atticsofa"
+        : /\b(wing ?back|nook|library)\b/i.test(text) ? "reading"
         : /\b(armchair|arm chair|chair)\b/i.test(text) ? "armchair"
         : /\b(desk|computer)\b/i.test(text) ? "desk" : "sofa";
-      return { kind, station: seat === "bed" ? "bed" : seat === "desk" ? "computer" : seat, detail: { seat } };
+      return { kind, station: seat === "bed" ? "bed" : SEAT_STATIONS[seat], detail: { seat } };
     }
     return { kind, station };
   }
@@ -75,6 +96,8 @@ export function localReply(kind, state, now = new Date(), detail = {}) {
       return detail.target === "lamps"
         ? `The lamps are ${detail.on ? "on" : "off"}, sir.`
         : `Lights ${detail.on ? "on" : "off"}, sir.`;
+    case "go":
+      return "Off I go, sir. Mind the stairs, or rather, I shall.";
     case "leave":
       return "A breath of fresh air, sir. Call me back when you need me.";
     case "read":

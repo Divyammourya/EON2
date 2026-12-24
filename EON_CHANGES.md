@@ -605,3 +605,24 @@ offline and over Tailscale. The old single-file page is kept as `sanctuary/class
 - `activities.js` (`Activities`): fetch a book from the shelf (`takeBook`) and read it on the bed, sofa or armchair, then reshelve it; or just sit. Any new request cancels it and the book goes back.
 - `director.js` now stands up from sitting as well as lying, and `leave()` walks out through the door to the gate (`OUTSIDE_SPOTS`); it comes back in when asked anything else.
 - `intents.js` adds `lights`, `leave`, `read` and `sit`. The coffee table moved east so the sofa and door have walkable approaches (covered by `tests/test_sanctuary_walker.py`).
+
+### Sanctuary: the four-floor Victorian house (80s/90s interior)
+
+The single room became a house modelled on the Planner5D plans: stone ground floor, three
+plastered floors with golden cornices, bay windows, a cone-roofed turret, a mansard tile roof with
+dormers and chimneys, and a garden with fence, path and trees. Rooms: ground-floor living room and
+desk, first-floor bedroom, second-floor library and study, third-floor attic. All furniture is
+1980s/90s style (CRT TVs, rotary phones, lava lamps, boombox, VCR, Memphis rugs, arcade cabinet).
+
+- `layout.js`: floors, stairs, lift, windows, per-floor obstacles, stations (with `floor`), seats.
+- `house.js`, `walls.js`, `bays.js`, `roof.js`: the building; `setMode({floor, closed, inside, ceilings})`
+  shows a cutaway up to one floor or the closed house with its roof, `fade(camera)` hides walls in the way.
+- `circulation.js`: three stair flights and a retro lift (brass doors, floor dial, wood cabin).
+- `director.js`: EON's tasks are step lists; one floor apart it climbs the stairs, two or more it calls
+  and rides the lift. `walker.js` keeps one blocked grid per floor.
+- Rooms: `props.js` (living room), `bedroom.js`, `library.js`, `attic.js`, built from `roomkit.js`,
+  `retro.js`, `shelving.js`, `retro_textures.js`. `lighting.js` pools four lamp lights for the floor in view.
+- UI: House view button and floor chips (Auto follows EON). New requests: bedroom, library, study,
+  attic/telescope/arcade, records, fireplace, downstairs; more seats to read or sit on.
+- `shell.js` was removed. `tests/test_sanctuary_walker.py` now checks every spot on every floor,
+  including stair landings and the lift's front spot.

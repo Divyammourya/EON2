@@ -8,6 +8,7 @@ const VIEWS = {
   inside: { look: new THREE.Vector3(0, 1.5, -1.8), yaw: 0, pitch: 0.08, r: 6.8 },
   outside: { look: new THREE.Vector3(0, 1.2, 0), yaw: 0.55, pitch: 0.55, r: 21 },
   desk: { look: new THREE.Vector3(1.6, 1.3, -3.6), yaw: 0.3, pitch: 0.1, r: 3.6 },
+  house: { look: new THREE.Vector3(0, 7.5, 0), yaw: -1.0, pitch: 0.22, r: 40, fixed: true },
 };
 
 export class CameraRig {
@@ -20,6 +21,8 @@ export class CameraRig {
     this.current = { look: VIEWS.inside.look.clone(), yaw: 0, pitch: 0.08, r: 6.8 };
     this.target = { look: VIEWS.inside.look.clone(), yaw: 0, pitch: 0.08, r: 6.8 };
     this.following = false;
+    this.baseY = 0;
+    this.viewName = "inside";
     this.idle = 0;
     this.pointers = new Map();
     this.dragged = 0;
@@ -29,17 +32,30 @@ export class CameraRig {
   /** Switches to ``inside``, ``outside``, ``desk`` or ``follow``. */
   setView(name) {
     this.following = name === "follow";
+    this.viewName = name;
     if (this.following) {
       this.target.r = 4.4;
       this.target.pitch = 0.25;
     } else {
       const view = VIEWS[name];
       this.target.look.copy(view.look);
+      if (!view.fixed) this.target.look.y += this.baseY;
       this.target.yaw = view.yaw;
       this.target.pitch = view.pitch;
       this.target.r = view.r;
     }
     this.idle = 0;
+  }
+
+  /** Moves the current view up or down to the floor being looked at (not for the whole-house view). */
+  setFloor(y) {
+    if (y === this.baseY) return;
+    const delta = y - this.baseY;
+    this.baseY = y;
+    if (!this.following && !(VIEWS[this.viewName] || {}).fixed) {
+      this.target.look.y += delta;
+      this.current.look.y += delta;
+    }
   }
 
   /** How far the pointer moved during the last gesture; used to tell a click from a drag. */
@@ -83,7 +99,7 @@ export class CameraRig {
   }
 
   #zoom(factor) {
-    this.target.r = Math.max(2.5, Math.min(36, this.target.r * factor));
+    this.target.r = Math.max(2.5, Math.min(60, this.target.r * factor));
     this.idle = 0;
   }
 
@@ -97,7 +113,7 @@ export class CameraRig {
    */
   update(dt, t, eonPosition, calm) {
     this.idle += dt;
-    if (this.following) this.target.look.set(eonPosition.x, 1.2, eonPosition.z);
+    if (this.following) this.target.look.set(eonPosition.x, eonPosition.y + 1.2, eonPosition.z);
     const k = 1 - Math.pow(0.001, dt * 1.2);
     const c = this.current, g = this.target;
     c.look.lerp(g.look, k);

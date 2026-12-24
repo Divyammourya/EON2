@@ -3,7 +3,7 @@
 // Every step checks that it is still the current activity, so any new
 // request (which calls ``cancel``) cleanly takes over.
 
-const SEAT_STATIONS = { sofa: "sofa", armchair: "armchair", desk: "computer" };
+import { SEAT_STATIONS } from "./layout.js";
 
 export class Activities {
   /**
@@ -50,7 +50,7 @@ export class Activities {
   /**
    * Takes a book from the shelf and reads it on the bed, sofa or armchair.
    *
-   * @param {string} seat ``bed``, ``sofa`` or ``armchair``.
+   * @param {string} seat ``bed`` or any key of ``SEAT_STATIONS``.
    * @param {number} seconds How long to read.
    * @returns {Promise<void>} Resolves once EON is settled and reading; the rest runs in the background.
    */
@@ -84,7 +84,7 @@ export class Activities {
   /**
    * Walks to a seat and sits for a while.
    *
-   * @param {string} seat ``sofa``, ``armchair`` or ``desk``.
+   * @param {string} seat Any key of ``SEAT_STATIONS``.
    * @param {number} seconds How long to stay.
    */
   async sitAt(seat, seconds = 40) {

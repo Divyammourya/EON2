@@ -12,29 +12,44 @@ const wrapAngle = (a) => {
 
 export class Walker {
   /**
-   * @param {object} options ``bounds`` {x0,x1,z0,z1}, ``obstacles`` [[x0,x1,z0,z1]...],
+   * @param {object} options ``bounds`` {x0,x1,z0,z1}, ``obstacles`` [[x0,x1,z0,z1]...] or
+   *   ``floors`` (one such list per storey),
    *   ``cell`` size in metres and ``radius`` of the walker.
    */
-  constructor({ bounds, obstacles, cell = 0.2, radius = 0.34 }) {
+  constructor({ bounds, obstacles = [], floors = null, cell = 0.2, radius = 0.34 }) {
     this.bounds = bounds;
     this.cell = cell;
     this.nx = Math.ceil((bounds.x1 - bounds.x0) / cell);
     this.nz = Math.ceil((bounds.z1 - bounds.z0) / cell);
-    this.blocked = new Uint8Array(this.nx * this.nz);
-    for (let iz = 0; iz < this.nz; iz++) {
-      for (let ix = 0; ix < this.nx; ix++) {
-        const [x, z] = this.#centre(ix, iz);
-        if (obstacles.some(([x0, x1, z0, z1]) => x > x0 - radius && x < x1 + radius && z > z0 - radius && z < z1 + radius)) {
-          this.blocked[ix + iz * this.nx] = 1;
-        }
-      }
-    }
+    this.grids = (floors || [obstacles]).map((list) => this.#grid(list, radius));
+    this.floor = 0;
+    this.blocked = this.grids[0];
     this.x = 0;
     this.z = 0;
     this.heading = 0;
     this.path = [];
     this.moving = false;
     this.phase = 0;
+  }
+
+  #grid(obstacles, radius) {
+    const blocked = new Uint8Array(this.nx * this.nz);
+    for (let iz = 0; iz < this.nz; iz++) {
+      for (let ix = 0; ix < this.nx; ix++) {
+        const [x, z] = this.#centre(ix, iz);
+        if (obstacles.some(([x0, x1, z0, z1]) => x > x0 - radius && x < x1 + radius && z > z0 - radius && z < z1 + radius)) {
+          blocked[ix + iz * this.nx] = 1;
+        }
+      }
+    }
+    return blocked;
+  }
+
+  /** Switches to another storey's furniture. */
+  useFloor(floor) {
+    this.floor = floor;
+    this.blocked = this.grids[floor] || this.grids[0];
+    this.path = [];
   }
 
   #centre(ix, iz) {

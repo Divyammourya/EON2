@@ -24,6 +24,7 @@ button:hover,button.on{border-color:var(--glow);box-shadow:0 0 12px #4dd0e166}
 #mic.on{background:#7a1f2b;border-color:#ff6b6b}
 #bubble{position:fixed;max-width:min(330px,80vw);padding:8px 12px;border-radius:14px;background:#06182cee;border:1px solid var(--glow);box-shadow:0 0 18px #4dd0e155;transform:translate(-50%,-100%);display:none;cursor:pointer;line-height:1.35}
 #bubble small{display:block;margin-top:4px;color:var(--glow)}
+#top .floors{display:flex;gap:3px}
 #note{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 54px);font-size:12px;opacity:.85;max-width:60vw}
 #note button{padding:3px 10px;font-size:12px;margin-left:6px}
 #card{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#02050bcc;z-index:5}
@@ -44,7 +45,9 @@ button:hover,button.on{border-color:var(--glow);box-shadow:0 0 12px #4dd0e166}
   <a href="/room">Live-data room</a>
   <button data-view="inside" class="on">Inside</button>
   <button data-view="outside">Outside</button>
+  <button data-view="house">House</button>
   <button data-view="follow">Follow EON</button>
+  <span class="floors"><button data-floor="auto" class="on">Auto</button><button data-floor="0">G</button><button data-floor="1">1</button><button data-floor="2">2</button><button data-floor="3">3</button></span>
   <button id="mute">Sound on</button>
 </div>
 <div id="bubble"></div>
