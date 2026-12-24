@@ -13,6 +13,7 @@ import { buildEntrance } from "./entrance.js";
 import { Eon } from "./eon.js";
 import { Hud } from "./hud.js";
 import { classify, localReply, weatherLine } from "./intents.js";
+import { requestSanctuaryPlan } from "./autonomy.js";
 import { Lighting } from "./lighting.js";
 import { ROOM, OBSTACLES, WALK_BOUNDS, STATIONS } from "./layout.js";
 import { Outside } from "./outside.js";
@@ -158,7 +159,16 @@ async function ask(raw) {
   hud.closeCard();
   screens.clearAnswer();
   activities.cancel();
-  const { kind, station, detail } = classify(text);
+  const { kind, station: fallbackStation, detail } = classify(text);
+  // The local model chooses the capability destination. Regex classification is
+  // retained only as an offline fallback and for legacy local interactions.
+  let station = fallbackStation;
+  try {
+    const plan = await requestSanctuaryPlan(text, passcode);
+    station = plan.destination;
+  } catch (error) {
+    hud.setNote("Autonomous planning is offline; using the limited local fallback.");
+  }
   if (kind === "lights") {
     const names = detail.target === "lamps" ? ["lamps"] : ["main", "lamps"];
     detail.on = detail.action === "toggle" ? !names.some((n) => switches[n]) : detail.action === "on";
