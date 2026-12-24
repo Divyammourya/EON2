@@ -77,8 +77,20 @@ function crawlModules() {
   function next() {
     var url = queue.shift();
     if (!url) {
-      startErrors.push(problems.length ? "cannot load " + problems[0]
-        : "all " + count + " files load fine, so the scene itself is failing to build");
+      if (problems.length) { startErrors.push("cannot load " + problems[0]); return; }
+      // one at a time works; now ask for them all at once, the way the browser does
+      var all = Object.keys(seen), t0 = Date.now(), bad = [];
+      Promise.all(all.map(function (u) {
+        var ctl = new AbortController();
+        var stop = setTimeout(function () { ctl.abort(); }, 20000);
+        return fetch(u + "?p=" + t0, { signal: ctl.signal, cache: "no-store" })
+          .then(function (r) { clearTimeout(stop); return r.ok ? r.arrayBuffer() : Promise.reject("HTTP " + r.status); })
+          .catch(function (err) { bad.push(u.split("/").pop() + " (" + (err && err.name === "AbortError" ? "timed out" : err) + ")"); });
+      })).then(function () {
+        startErrors.push(bad.length
+          ? "loading all " + all.length + " files at once fails for: " + bad.slice(0, 6).join(", ")
+          : "all " + all.length + " files load fine even at once (" + Math.round((Date.now() - t0) / 100) / 10 + "s), so the scene itself is failing to build");
+      });
       return;
     }
     if (seen[url]) { next(); return; }
