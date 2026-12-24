@@ -73,7 +73,7 @@ var started = Date.now();
 var crawled = false;
 /** Fetches main.js and everything it imports, and reports the first file that cannot be loaded. */
 function crawlModules() {
-  var seen = {}, queue = ["/sanctuary/main.js"], problems = [], count = 0;
+  var seen = {}, queue = ["/sanctuary/main.js", "/sanctuary/vendor/three.module.min.js"], problems = [], count = 0;
   function next() {
     var url = queue.shift();
     if (!url) {
@@ -90,6 +90,9 @@ function crawlModules() {
         startErrors.push(bad.length
           ? "loading all " + all.length + " files at once fails for: " + bad.slice(0, 6).join(", ")
           : "all " + all.length + " files load fine even at once (" + Math.round((Date.now() - t0) / 100) / 10 + "s), so the scene itself is failing to build");
+        import("/sanctuary/main.js?probe=" + t0).catch(function (err) {
+          startErrors.push("the browser refused to run main.js: " + (err && err.message || err));
+        });
       });
       return;
     }
@@ -100,6 +103,8 @@ function crawlModules() {
     fetch(url, { signal: timer.signal, cache: "no-store" }).then(function (r) {
       clearTimeout(cut);
       if (!r.ok) { problems.push(url + " (HTTP " + r.status + ")"); next(); return; }
+      var kind = r.headers.get("content-type") || "";
+      if (!/javascript/.test(kind)) { problems.push(url + " (served as \"" + kind + "\", browsers refuse that for scripts)"); next(); return; }
       count += 1;
       return r.text().then(function (text) {
         var re = /(?:from\s+|import\()\s*["']([^"']+)["']/g, m;

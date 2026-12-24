@@ -52,8 +52,10 @@ import io
 import json
 import os
 import secrets
+import socket
 import struct
 import ssl
+import sys
 import threading
 import time
 import wave
@@ -195,11 +197,36 @@ class _Handler(BaseHTTPRequestHandler):
         """Silences the per-request line; the console stays readable."""
         return
 
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
+    #: Seconds a client may stay silent. Without a limit, one connection
+    #: that never speaks (a proxy's spare connection, a browser's early
+    #: connect) would hold a thread for ever.
+    timeout = 30
+
+    def setup(self) -> None:
+        """Finishes the TLS handshake here, on this request's own thread.
+
+        Doing it on the listening socket instead makes ``accept()`` wait
+        for each client to finish its handshake, so one silent client
+        freezes every other request — which is what happens behind a
+        proxy such as Tailscale Serve.
+        """
+        if isinstance(self.request, ssl.SSLSocket):
+            self.request.settimeout(self.timeout)
+            self.request.do_handshake()
+
+        super().setup()
+
+    def _send(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        cache: str = "no-store",
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)
 
@@ -255,7 +282,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not (kind and inside and target.is_file()):
             self._json(404, {"error": "No such file."})
             return
-        self._send(200, target.read_bytes(), kind)
+        cache = "public, max-age=86400" if name.startswith("vendor/") else "no-store"
+        self._send(200, target.read_bytes(), kind, cache)
 
     def _json_body(self) -> dict | None:
         try:
@@ -432,6 +460,32 @@ class _Server(ThreadingHTTPServer):
 
     daemon_threads = True
 
+    #: Set when serving HTTPS. Each accepted connection is wrapped with it
+    #: but not handshaken; the handler thread does that (see ``setup``).
+    ssl_context: ssl.SSLContext | None = None
+
+    def get_request(self) -> tuple[socket.socket, tuple]:
+        """Accepts a connection, wrapping it for TLS without waiting on it."""
+        connection, address = super().get_request()
+
+        if self.ssl_context is not None:
+            connection = self.ssl_context.wrap_socket(
+                connection,
+                server_side=True,
+                do_handshake_on_connect=False,
+            )
+
+        return connection, address
+
+    def handle_error(self, request, client_address) -> None:
+        """Ignores clients that vanish or fail TLS; reports anything else."""
+        error = sys.exc_info()[1]
+
+        if isinstance(error, (ssl.SSLError, ConnectionError, TimeoutError)):
+            return
+
+        super().handle_error(request, client_address)
+
     ask_handler: Callable[[str], str] | None = None
     listen_handler: Callable[[bytes], dict] | None = None
     speak_handler: Callable[[str], bytes] | None = None
@@ -483,10 +537,7 @@ class EonApiServer:
         if self.secure:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(str(certfile), str(keyfile))
-            self._server.socket = context.wrap_socket(
-                self._server.socket,
-                server_side=True,
-            )
+            self._server.ssl_context = context
 
     @property
     def scheme(self) -> str:

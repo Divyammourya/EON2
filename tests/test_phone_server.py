@@ -84,3 +84,39 @@ def test_a_passcode_is_created_once_and_kept(tmp_path, monkeypatch):
     first = phone.load_passcode(path)
 
     assert len(first) == 6 and phone.load_passcode(path) == first
+
+
+def test_a_silent_client_cannot_block_other_https_requests(tmp_path):
+    """Behind a proxy, a spare connection that never starts TLS must not freeze the server."""
+    import shutil
+    import socket
+    import ssl
+    import subprocess
+    from urllib.request import urlopen
+
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl is not installed")
+
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key),
+         "-out", str(cert), "-days", "1", "-subj", "/CN=localhost"],
+        check=True, capture_output=True,
+    )
+    api = phone.EonApiServer(
+        host="127.0.0.1", port=0, passcode="123456", certfile=cert, keyfile=key,
+    )
+    api.start()
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+
+    try:
+        silent = socket.create_connection(("127.0.0.1", api.port))
+
+        with urlopen(f"https://127.0.0.1:{api.port}/sanctuary", context=context, timeout=5) as page:
+            assert page.status == 200
+
+        silent.close()
+    finally:
+        api.stop()

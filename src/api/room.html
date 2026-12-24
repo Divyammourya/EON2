@@ -1,116 +1,236 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EON’s room</title>
+<meta name="theme-color" content="#060b16">
+<title>EON Room</title>
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
-:root{color-scheme:dark;--wall:#101a30;--panel:#0d2038;--glow:#4dd0e1;--text:#e6f4ff;--soft:#8ea6c4;--warm:#ffc56b}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;font:14px/1.45 Bahnschrift,system-ui,sans-serif;color:var(--text);
- background:linear-gradient(var(--wall) 72%,#1b2742 72%,#080d19);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-main{display:grid;gap:12px;padding:12px;max-width:1200px;margin:auto;grid-template-columns:1fr 1.3fr 1fr;
- grid-template-areas:"window stage clock" "reminders stage system" "lists stage memory" "activity desk mail" "music phone decor"}
-section{background:var(--panel);border:1px solid #1f4263;border-radius:4px;padding:10px 12px;box-shadow:0 0 18px #4dd0e114;
- max-height:190px;overflow:auto;cursor:pointer;transition:box-shadow .3s}
-section.open{max-height:none}
-h2{font-size:14px;margin:0 0 6px;color:var(--glow);font-weight:600}
-ul{margin:0;padding-left:16px}
-.empty{color:var(--soft)}
-#window{grid-area:window;position:relative;height:190px;border:6px solid #2b3f5e;background:linear-gradient(#3b82c4,#a9d8f0);text-shadow:0 1px 3px #000}
-#window.night{background:linear-gradient(#050a1c,#1c2b55)}
-#window.wet{filter:saturate(.45)}
-#orb{position:absolute;right:18px;top:16px;width:40px;height:40px;border-radius:50%;background:#ffd95e;box-shadow:0 0 25px #ffd95e}
-.night #orb{background:#dfe8ff;box-shadow:0 0 16px #dfe8ff}
-.wet::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(105deg,#0000 0 14px,#cfe8ff66 14px 15px);animation:rain .5s linear infinite}
-@keyframes rain{to{background-position:0 60px}}
-#stage{grid-area:stage;position:relative;min-height:420px}
-#eon{position:absolute;width:100%;height:340px;left:0;bottom:30px;transition:transform 1.5s}
-#eon canvas{width:100%;height:100%;display:block}
-#pad{position:absolute;bottom:8px;left:20%;right:20%;height:34px;border-radius:50%;border:2px solid var(--glow);box-shadow:0 0 30px var(--glow)}
-body.sleep{filter:brightness(.6)}
-body.sleep #eon{transform:translate(-18%,8%) scale(.75)}
-body.code #eon{transform:translateY(12%) scale(.8)}
-body.code #desk{box-shadow:0 0 28px var(--glow)}
-body.flash section{box-shadow:0 0 30px var(--warm)}
-#time{font-size:44px;line-height:1.1}
-#plant,#lamp{display:none;font-size:34px}
-.plant #plant,.lamp #lamp{display:inline}
-.lamp{--wall:#241d30}
-button{font:inherit;background:#163456;color:var(--text);border:1px solid #2b5b85;border-radius:4px;padding:4px 10px}
-a{color:var(--glow)}
-@media(max-width:760px){main{grid-template-columns:1fr 1fr;grid-template-areas:"stage stage" "window clock" "reminders system" "lists memory" "activity mail" "desk phone" "music decor"}#stage{min-height:320px}#eon{height:270px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
-<main>
-<section id="window"><div id="orb"></div><h2>Window</h2><div id="sky">Checking the weather…</div></section>
-<div id="stage"><div id="pad"></div><div id="eon"><canvas id="holo"></canvas></div></div>
-<section style="grid-area:clock"><h2>Clock and timers</h2><div id="time"></div><div id="timer"></div></section>
-<section style="grid-area:reminders"><h2>Reminders</h2><div id="reminders"></div></section>
-<section style="grid-area:system"><h2>System</h2><div id="system"></div></section>
-<section style="grid-area:lists"><h2>To-do wall</h2><div id="lists"></div></section>
-<section style="grid-area:memory"><h2>Memory shelf</h2><div id="memories"></div></section>
-<section style="grid-area:activity"><h2>Today</h2><div id="activity"></div></section>
-<section id="desk" style="grid-area:desk"><h2>Coding desk</h2><div id="coding"></div></section>
-<section style="grid-area:mail"><h2>Mailbox</h2><div id="mail"></div></section>
-<section style="grid-area:music"><h2>Music player</h2><div id="music"></div></section>
-<section style="grid-area:phone"><h2>Phone dock</h2><div id="phone"></div><a href="/">Talk to EON</a></section>
-<section style="grid-area:decor"><h2>Decorations</h2><button data-d="plant">Plant</button> <button data-d="lamp">Warm light</button> <span id="plant">🪴</span><span id="lamp">💡</span></section>
-</main>
+  :root {
+    --bg: #060b16;
+    --wall: #0b1527;
+    --wall-2: #0e1c33;
+    --panel: rgba(14, 38, 52, .62);
+    --line: rgba(80, 230, 230, .38);
+    --cyan: #5ee6e6;
+    --text: #d9f3f6;
+    --dim: #7fa3ad;
+    --warn: #ffb454;
+    --bad: #ff6b7a;
+    --good: #6ee7a8;
+    --aura: .28;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { overflow-x: hidden; }
+
+  .room { position: relative; min-height: 100dvh; padding: 56px 14px 78px; isolation: isolate;
+          background:
+            radial-gradient(ellipse at 50% 30%, rgba(40, 210, 210, calc(var(--aura) * .35)), transparent 60%),
+            linear-gradient(var(--wall), var(--wall-2) 62%, #08111f 62%); }
+  /* The floor: a glowing edge and a faint grid running away from it. */
+  .room::before { content: ""; position: absolute; inset: auto 0 0 0; height: 36%; z-index: -1;
+          background:
+            linear-gradient(rgba(94, 230, 230, .55), transparent 2px),
+            repeating-linear-gradient(90deg, rgba(94, 230, 230, .07) 0 1px, transparent 1px 64px),
+            repeating-linear-gradient(0deg, rgba(94, 230, 230, .06) 0 1px, transparent 1px 38px),
+            linear-gradient(#0a1830, #050a14); }
+
+  /* Lighting follows what EON is doing and what time it is. */
+  .room[data-night="1"] { filter: brightness(.82) saturate(.9); }
+  .room[data-sleeping="1"] { filter: brightness(.55) saturate(.8); }
+  .room[data-mood="listening"] { --aura: .5; }
+  .room[data-mood="thinking"] { --aura: .38; }
+  .room[data-mood="speaking"] { --aura: .46; }
+  .room[data-mood="alert"] { animation: flash .7s ease-in-out 5; }
+  @keyframes flash { 50% { box-shadow: inset 0 0 160px 30px rgba(255, 150, 70, .45); } }
+
+  .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 12px;
+         padding: calc(env(safe-area-inset-top) + 10px) 16px 8px;
+         background: linear-gradient(rgba(6, 11, 22, .92), rgba(6, 11, 22, 0)); }
+  .bar h1 { margin: 0; font-size: 1rem; letter-spacing: .32em; color: var(--cyan); }
+  .bar .sp { flex: 1; }
+  .bar a { color: var(--dim); text-decoration: none; font-size: .85rem; padding: 4px 10px;
+           border: 1px solid var(--line); border-radius: 99px; }
+  #link { font-size: .75rem; color: var(--dim); }
+  #link.off { color: var(--warn); }
+
+  .grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  #stage { order: -1; position: sticky; top: 36px; z-index: 3; height: 200px; margin: 0 -14px; padding: 0 14px;
+           display: flex; justify-content: center; align-items: flex-end;
+           background: linear-gradient(var(--wall) 70%, transparent); }
+
+  .item { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+          padding: 12px 14px; backdrop-filter: blur(4px); cursor: pointer; min-height: 96px;
+          box-shadow: 0 0 22px rgba(40, 210, 210, .10), inset 0 0 18px rgba(40, 210, 210, .05); }
+  .item h2 { margin: 0 0 8px; font-size: .68rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
+             color: var(--cyan); display: flex; justify-content: space-between; }
+  .item h2 small { color: var(--dim); letter-spacing: 0; text-transform: none; font-weight: 400; }
+  .empty { color: var(--dim); font-size: .85rem; }
+  .row { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+  .row .when { color: var(--dim); font-size: .78rem; min-width: 4.4em; flex: none; }
+  .row.soon .when { color: var(--warn); }
+  .row .mark { flex: none; width: 1.1em; }
+  .ok { color: var(--good); } .no { color: var(--bad); }
+  .list-name { color: var(--dim); font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; margin: 6px 0 2px; }
+  .list-name:first-child { margin-top: 0; }
+  .item:not(.open) .more { display: none; }
+
+  /* Opening a screen: it comes forward and fills most of the room. */
+  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(2, 6, 12, .7); display: none; }
+  .scrim.on { display: block; }
+  .item.open { position: fixed; inset: 8vh 6vw; z-index: 50; overflow: auto; background: #0a1526; font-size: 1.12em;
+               cursor: default; }
+  .item.open h2::after { content: "close"; color: var(--dim); letter-spacing: .05em; cursor: pointer; }
+
+  /* window */
+  #window { padding: 0; overflow: hidden; min-height: 150px; }
+  #window h2 { position: absolute; left: 12px; top: 10px; z-index: 2; margin: 0; text-shadow: 0 1px 6px #000; }
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #window::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 14px;
+      background: linear-gradient(90deg, transparent 49.4%, rgba(6, 12, 24, .85) 49.4% 50.6%, transparent 50.6%),
+                  linear-gradient(0deg, transparent 49.4%, rgba(6, 12, 24, .85) 49.4% 50.6%, transparent 50.6%);
+      box-shadow: inset 0 0 0 5px rgba(6, 12, 24, .9), inset 0 0 30px rgba(0, 0, 0, .5); }
+  #weather { position: absolute; left: 12px; bottom: 10px; z-index: 2; font-size: .85rem; text-shadow: 0 1px 6px #000; }
+  #weather b { font-size: 1.6rem; font-weight: 600; margin-right: 6px; }
+
+  /* clock + timer */
+  #clock .time { font-size: 2.3rem; font-weight: 300; letter-spacing: .04em; line-height: 1; }
+  #clock .time small { font-size: 1rem; color: var(--dim); margin-left: 4px; }
+  #clock .date { color: var(--dim); margin: 4px 0 8px; font-size: .85rem; }
+  .timer { display: flex; align-items: center; gap: 10px; }
+  .timer svg { width: 46px; height: 46px; flex: none; transform: rotate(-90deg); }
+  .timer circle { fill: none; stroke-width: 5; }
+  .timer .track { stroke: rgba(94, 230, 230, .16); }
+  .timer .fill { stroke: var(--cyan); stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+  .timer .left { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  .timer.ring .fill { stroke: var(--warn); }
+  .timer.ring .left { color: var(--warn); animation: blink .6s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+
+  /* system */
+  .meter { display: grid; grid-template-columns: 4.6em 1fr 2.9em; gap: 8px; align-items: center; margin: 5px 0; font-size: .8rem; }
+  .meter span:first-child { color: var(--dim); }
+  .meter i { display: block; height: 7px; border-radius: 4px; background: rgba(94, 230, 230, .14); overflow: hidden; }
+  .meter i b { display: block; height: 100%; background: var(--cyan); border-radius: 4px; transition: width .6s; }
+  .meter i b.warn { background: var(--warn); } .meter i b.bad { background: var(--bad); }
+  .meter em { font-style: normal; text-align: right; }
+
+  /* memory shelf */
+  #memory { padding-bottom: 18px; }
+  .shelf { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; padding-bottom: 6px;
+           border-bottom: 5px solid rgba(94, 230, 230, .35); min-height: 74px; }
+  .note { max-width: 11em; padding: 7px 9px; font-size: .74rem; line-height: 1.25; border-radius: 4px;
+          background: rgba(94, 230, 230, .12); border: 1px solid rgba(94, 230, 230, .35); }
+  .note:nth-child(3n) { transform: rotate(-2deg); } .note:nth-child(3n+1) { transform: rotate(1.5deg); }
+  .item:not(.open) .note { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .item.open .shelf { flex-direction: column; align-items: stretch; border-bottom: 0; }
+  .item.open .note { max-width: none; transform: none; font-size: .95rem; }
+
+  /* furniture */
+  #pod .capsule { position: relative; height: 62px; border-radius: 34px; border: 2px solid var(--line);
+      background: linear-gradient(rgba(94, 230, 230, .08), rgba(94, 230, 230, .02)); }
+  #pod .capsule::after { content: ""; position: absolute; inset: 7px 12px; border-radius: 26px;
+      background: rgba(94, 230, 230, .08); transition: background .8s; }
+  #pod.occupied .capsule::after { background: rgba(94, 230, 230, .32); box-shadow: 0 0 28px rgba(94, 230, 230, .4); }
+  .status { color: var(--dim); font-size: .8rem; margin-top: 8px; }
+
+  .monitor { height: 66px; border-radius: 8px; border: 2px solid var(--line); background: #040a12; padding: 8px 10px; overflow: hidden; }
+  .monitor i { display: block; height: 4px; border-radius: 2px; margin: 5px 0; background: rgba(94, 230, 230, .55); transform-origin: left; }
+  .monitor i:nth-child(2n) { background: rgba(110, 231, 168, .55); } .monitor i:nth-child(3n) { background: rgba(255, 180, 84, .5); }
+  #desk:not(.on) .monitor i { opacity: .12; animation: none; }
+  #desk.on .monitor { box-shadow: 0 0 26px rgba(94, 230, 230, .35); }
+  #desk.on .monitor i { animation: type 2.4s ease-in-out infinite; }
+  .monitor i:nth-child(1) { width: 62%; } .monitor i:nth-child(2) { width: 84%; animation-delay: .3s !important; }
+  .monitor i:nth-child(3) { width: 48%; animation-delay: .6s !important; } .monitor i:nth-child(4) { width: 71%; animation-delay: .9s !important; }
+  .monitor i:nth-child(5) { width: 55%; animation-delay: 1.2s !important; }
+  @keyframes type { 0% { transform: scaleX(.1); } 55%, 100% { transform: scaleX(1); } }
+
+  .eq { display: inline-flex; gap: 3px; align-items: flex-end; height: 22px; margin-right: 8px; vertical-align: middle; }
+  .eq i { width: 4px; height: 6px; background: var(--cyan); border-radius: 2px; }
+  #music.on .eq i { animation: bounce .8s ease-in-out infinite; }
+  #music.on .eq i:nth-child(2) { animation-delay: .15s; } #music.on .eq i:nth-child(3) { animation-delay: .3s; }
+  #music.on .eq i:nth-child(4) { animation-delay: .45s; }
+  @keyframes bounce { 50% { height: 22px; } }
+
+  .phone-icon { display: inline-block; width: 16px; height: 26px; border: 2px solid var(--cyan); border-radius: 4px;
+                vertical-align: middle; margin-right: 8px; position: relative; }
+  .phone-icon::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: 2px; height: 2px; background: var(--cyan); }
+
+  /* EON herself. On a wide screen she walks between spots; on a phone she stays put. */
+  #eon { position: relative; width: 175px; height: 190px; z-index: 6; pointer-events: none; }
+  #eon canvas { width: 100%; height: 100%; display: block; pointer-events: auto; }
+  #eon::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 2px; height: 16px; z-index: -1;
+      border-radius: 50%; background: radial-gradient(ellipse, rgba(94, 230, 230, .55), transparent 70%); }
+  #bubble { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, 4px); width: max-content;
+      max-width: min(20em, 80vw); padding: 8px 12px; border-radius: 14px; background: rgba(8, 28, 40, .94);
+      border: 1px solid var(--line); font-size: .85rem; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #bubble.on { opacity: 1; }
+
+  .chat { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: flex; gap: 8px;
+          padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+          background: linear-gradient(transparent, rgba(6, 11, 22, .95) 30%); }
+  .chat input { flex: 1; min-width: 0; font: inherit; color: var(--text); padding: 11px 16px; border-radius: 99px;
+          background: rgba(10, 30, 44, .9); border: 1px solid var(--line); outline: none; }
+  .chat input:focus { border-color: var(--cyan); }
+  .chat button { font: inherit; color: #04161c; background: var(--cyan); border: 0; border-radius: 99px; padding: 0 20px; font-weight: 600; }
+
+  @media (min-width: 860px) {
+    .room { height: 100dvh; min-height: 560px; padding: 54px 18px 68px; }
+    .grid { height: 100%; grid-template-columns: repeat(4, 1fr); grid-template-rows: minmax(0, .85fr) minmax(0, 1.6fr) minmax(0, 1fr);
+            grid-template-areas: "window clock reminders system"
+                                 "lists stage stage activity"
+                                 "memory pod desk media"; }
+    .grid > .item { min-height: 0; overflow: hidden; }
+    #window { grid-area: window; } #clock { grid-area: clock; } #reminders { grid-area: reminders; } #system { grid-area: system; }
+    #lists { grid-area: lists; } #activity { grid-area: activity; } #memory { grid-area: memory; }
+    #pod { grid-area: pod; } #desk { grid-area: desk; } #media { grid-area: media; }
+    #stage { grid-area: stage; order: 0; position: relative; height: auto; margin: 0; padding: 0; background: none; }
+    .spot { position: absolute; left: 50%; bottom: 8px; width: 1px; height: 1px; }
+    #pod .spot, #desk .spot { left: 84%; bottom: 6px; }
+    #eon { position: absolute; left: 0; top: 0; transition: left 1.3s ease, top 1.3s ease, width 1.3s ease, height 1.3s ease; }
+    .item.open { overflow: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar"><h1>EON</h1><span id="link">connecting...</span><span class="sp"></span><a href="/sanctuary">3D Sanctuary</a><a href="/">Voice chat</a></div>
+
+<div class="room" id="room" data-mood="idle" data-night="0" data-sleeping="0">
+  <div class="grid">
+    <section class="item" id="window"><h2>Window</h2><canvas id="sky"></canvas><div id="weather"></div></section>
+    <section class="item" id="clock"><h2>Time <small id="timerName"></small></h2>
+      <div class="time" id="time">--:--</div><div class="date" id="date"></div><div class="timer" id="timer"></div></section>
+    <section class="item" id="reminders"><h2>Reminders</h2><div class="body"></div></section>
+    <section class="item" id="system"><h2>System</h2><div class="body"></div></section>
+
+    <section class="item" id="lists"><h2>Lists</h2><div class="body"></div></section>
+    <div id="stage">
+      <div class="spot" id="spotHome"></div>
+      <div id="eon"><div id="bubble"></div><canvas id="holo"></canvas></div>
+    </div>
+    <section class="item" id="activity"><h2>Activity</h2><div class="body"></div></section>
+
+    <section class="item" id="memory"><h2>Memory shelf <small id="memoryCount"></small></h2><div class="shelf"></div></section>
+    <section class="item" id="pod"><h2>Sleep pod</h2><div class="capsule"></div><div class="status" id="podStatus">Empty</div><div class="spot" id="spotPod"></div></section>
+    <section class="item" id="desk"><h2>Coding desk</h2>
+      <div class="monitor"><i></i><i></i><i></i><i></i><i></i></div><div class="status" id="deskStatus"></div><div class="spot" id="spotDesk"></div></section>
+    <section class="item" id="media"><h2>Music &amp; phone</h2>
+      <div id="music"><span class="eq"><i></i><i></i><i></i><i></i></span><span id="musicText">Nothing playing</span></div>
+      <div class="status"><span class="phone-icon"></span><span id="dock">Phone docked</span></div></section>
+  </div>
+</div>
+
+<form class="chat" id="chat" autocomplete="off">
+  <input id="say" placeholder="Say something to EON..." enterkeyhint="send">
+  <button type="submit">Send</button>
+</form>
+<div class="scrim" id="scrim"></div>
+
 <script src="/hologram.js"></script>
-<script>
-const $=id=>document.getElementById(id);
-const holo=window.EonHologram?new EonHologram($("holo")):{setState(){},alert(){}};
-const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
-const put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-let data=null,known=[];
-const mail=[];
-function fill(id,items,none){
-  const box=$(id);box.textContent="";
-  const el=document.createElement(items.length?"ul":"div");
-  if(!items.length){el.className="empty";el.textContent=none}
-  items.forEach(t=>{const li=document.createElement("li");li.textContent=t;el.appendChild(li)});
-  box.appendChild(el);
-}
-const hhmm=s=>new Date(s).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
-function tick(){
-  const now=new Date(),h=now.getHours();
-  $("time").textContent=hhmm(now);
-  $("window").classList.toggle("night",h<6||h>=19);
-  document.body.classList.toggle("sleep",(h>=23||h<6)&&!(data&&data.coding));
-  known.filter(r=>new Date(r.due)<=now).forEach(r=>{
-    mail.unshift(hhmm(r.due)+" "+r.text);holo.alert();
-    document.body.classList.add("flash");setTimeout(()=>document.body.classList.remove("flash"),3000);
-  });
-  known=known.filter(r=>new Date(r.due)>now);
-  fill("mail",mail,"No new alerts.");
-  const next=known[0],left=next?Math.round((new Date(next.due)-now)/1000):0;
-  $("timer").textContent=next&&left<3600?Math.floor(left/60)+":"+String(left%60).padStart(2,"0")+" until "+next.text:"No countdown running.";
-}
-function show(d){
-  data=d;known=d.reminders.slice();
-  const w=d.weather,s=d.system;
-  $("sky").textContent=w?`${w.temp}°C, ${w.text}, ${w.place}`:"Weather unavailable.";
-  $("window").classList.toggle("wet",!!(w&&w.wet));
-  fill("reminders",d.reminders.map(r=>new Date(r.due).toLocaleDateString([], {weekday:"short"})+" "+hhmm(r.due)+" "+r.text),"Nothing coming up.");
-  fill("system",[["Battery",s.battery],["CPU",s.cpu],["RAM",s.ram],["Disk",s.disk]].filter(x=>x[1]!=null).map(x=>x[0]+" "+x[1]+"%").concat("Internet "+(d.online==null?"checking":d.online?"connected":"offline")),"");
-  fill("lists",Object.entries(d.lists).flatMap(([n,i])=>[].concat(i).map(x=>n+": "+x)),"Your lists are empty.");
-  fill("memories",d.memories,"Nothing remembered yet.");
-  fill("activity",d.activity.map(a=>hhmm(a.when)+" "+a.summary+(a.success?"":" (failed)")),"Nothing logged today.");
-  $("coding").textContent=d.coding?"EON is working on code.":"Desk is idle.";
-  $("music").textContent=d.music?"Last played: "+d.music:"Nothing played yet.";
-  $("phone").textContent=d.phone?"Phone connected.":"No phone connected.";
-  document.body.classList.toggle("code",!!d.coding);
-}
-async function refresh(){
-  try{
-    const r=await fetch("/room",{method:"POST",headers:{"X-EON-Passcode":get("eon.code")||""}});
-    if(r.status===401||r.status===429){$("sky").textContent="Open “Talk to EON”, enter the passcode, then come back.";return}
-    if(r.ok)show(await r.json());
-  }catch(e){$("sky").textContent="Cannot reach EON."}
-}
-document.querySelectorAll("section").forEach(s=>s.onclick=()=>s.classList.toggle("open"));
-document.querySelectorAll("[data-d]").forEach(b=>{
-  const n=b.dataset.d;document.body.classList.toggle(n,get("eon."+n)==="1");
-  b.onclick=e=>{e.stopPropagation();put("eon."+n,document.body.classList.toggle(n)?"1":"0")};
-});
-tick();refresh();setInterval(tick,1000);setInterval(refresh,5000);
-</script></body></html>
+<script src="/room.js"></script>
+</body>
+</html>
