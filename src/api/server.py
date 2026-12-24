@@ -332,6 +332,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"due": ReminderStore().take_due("phone")})
         elif self.path == "/ask":
             self._handle_ask()
+        elif self.path == "/sanctuary/plan":
+            self._handle_sanctuary_plan()
         elif self.path == "/listen":
             self._handle_listen()
         elif self.path == "/speak":
@@ -363,6 +365,28 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"reply": reply, "reaction": reaction_payload(text, reply)})
         except Exception as exc:
             self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+    def _handle_sanctuary_plan(self) -> None:
+        """Returns a validated, model-selected Sanctuary capability and station."""
+        payload = self._json_body()
+        if payload is None:
+            self._json(400, {"error": "invalid JSON"})
+            return
+        goal = str(payload.get("goal", "")).strip()
+        if not goal or len(goal) > 2000:
+            self._json(400, {"error": "goal must contain 1-2000 characters"})
+            return
+        handler = getattr(self.server, "sanctuary_plan_handler", None)
+        if handler is None:
+            self._json(503, {"error": "Sanctuary planning is not wired"})
+            return
+        try:
+            plan = handler(goal)
+            if not isinstance(plan, dict):
+                raise ValueError("planner returned an invalid plan")
+            self._json(200, plan)
+        except Exception as exc:
+            self._json(502, {"error": f"Planning failed: {type(exc).__name__}"})
 
     def _handle_listen(self) -> None:
         handler = getattr(self.server, "listen_handler", None)
@@ -435,6 +459,7 @@ class _Server(ThreadingHTTPServer):
     listen_handler: Callable[[bytes], dict] | None = None
     speak_handler: Callable[[str], bytes] | None = None
     state_provider: Callable[[], dict] | None = None
+    sanctuary_plan_handler: Callable[[str], dict] | None = None
     passcode: str = ""
 
 
@@ -517,6 +542,10 @@ class EonApiServer:
     def set_state_provider(self, provider: Callable[[], dict]) -> None:
         """Sets what the room page reads: a snapshot of live facts."""
         self._server.state_provider = provider
+
+    def set_sanctuary_plan_handler(self, handler: Callable[[str], dict]) -> None:
+        """Sets the model-backed planner used by the 3D Sanctuary."""
+        self._server.sanctuary_plan_handler = handler
 
     def set_speak_handler(self, handler: Callable[[str], bytes]) -> None:
         """Sets what turns text into WAV bytes for the phone to play."""
