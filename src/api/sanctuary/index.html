@@ -62,14 +62,29 @@ button:hover,button.on{border-color:var(--glow);box-shadow:0 0 12px #4dd0e166}
 </div>
 <div id="fail"><div id="failText">EON could not start.</div></div>
 <script>
-setTimeout(function () {
-  if (!window.__eon) {
-    var fail = document.getElementById("fail");
-    fail.style.display = "flex";
-    document.getElementById("failText").textContent =
-      "EON could not start. Your browser may not support WebGL, or the page files did not load.";
+var startErrors = [];
+window.addEventListener("error", function (e) {
+  startErrors.push((e.message || "script error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+});
+window.addEventListener("unhandledrejection", function (e) {
+  startErrors.push(String(e.reason && e.reason.message || e.reason));
+});
+var started = Date.now();
+var watch = setInterval(function () {
+  var fail = document.getElementById("fail");
+  if (window.__eon) {
+    fail.style.display = "none";
+    clearInterval(watch);
+    return;
   }
-}, 9000);
+  var waited = (Date.now() - started) / 1000;
+  if (startErrors.length || waited > 12) {
+    fail.style.display = "flex";
+    document.getElementById("failText").textContent = startErrors.length
+      ? "EON could not start: " + startErrors[0]
+      : "EON is still loading (" + Math.round(waited) + "s)\u2026 if this stays, your browser may not support WebGL.";
+  }
+}, 1000);
 </script>
 <script type="module" src="/sanctuary/main.js"></script>
 </body>
