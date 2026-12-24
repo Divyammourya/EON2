@@ -112,9 +112,10 @@ var watch = setInterval(function () {
   if (waited > 12 && !crawled && !startErrors.length) { crawled = true; crawlModules(); }
   if (startErrors.length || waited > 12) {
     fail.style.display = "flex";
-    document.getElementById("failText").textContent = startErrors.length
-      ? "EON could not start: " + startErrors[0]
-      : "EON is still loading (" + Math.round(waited) + "s)\u2026 if this stays, your browser may not support WebGL.";
+    document.getElementById("failText").textContent = (startErrors.length
+      ? "EON could not start: " + startErrors.join(" | ")
+      : "EON is still loading (" + Math.round(waited) + "s)\u2026 if this stays, your browser may not support WebGL.")
+      + " [stage: " + (window.__stage || "no script ran") + "]";
   }
 }, 1000);
 </script>

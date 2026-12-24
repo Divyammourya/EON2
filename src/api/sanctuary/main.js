@@ -25,6 +25,8 @@ import { buildProps } from "./props.js";
 import { Screens } from "./screens.js";
 import { Walker } from "./walker.js";
 
+const stage = (name) => { window.__stage = name; };
+stage("starting");
 const $ = (id) => document.getElementById(id);
 const store = { get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private window */ } } };
@@ -49,13 +51,25 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
 const cameraRig = new CameraRig(camera, renderer.domElement);
 
+stage("sky");
 // ---- the world
 const outside = new Outside(scene);
+stage("house walls and roof");
 const house = buildHouse();
+stage("stairs and lift");
 const circulation = buildCirculation();
 const screens = new Screens();
-const props = buildProps(screens);
-const rooms = [props, buildBedroom(), buildLibrary(), buildAttic()];
+stage("living room");
+const livingRoom = buildProps(screens);
+stage("bedroom");
+const bedroom = buildBedroom();
+stage("library");
+const library = buildLibrary();
+stage("attic");
+const attic = buildAttic();
+const rooms = [livingRoom, bedroom, library, attic];
+const props = livingRoom;
+stage("EON");
 const eon = new Eon();
 const walker = new Walker({ bounds: WALK_BOUNDS, floors: OBSTACLES_BY_FLOOR });
 const director = new Director(eon, walker, circulation.lift);
@@ -70,6 +84,7 @@ for (let k = 0; k < FLOORS; k++) {
 scene.add(house.group, circulation.cabin, entrance.group, eon.rig);
 const hotspots = rooms.flatMap((room) => room.hotspots);
 const switches = { main: true, lamps: true };
+stage("lights");
 const lighting = new Lighting(scene, house, rooms.flatMap((room) => room.lamps));
 let viewName = "inside";
 let floorChoice = null; // null: follow EON; otherwise a floor number
@@ -257,6 +272,7 @@ async function visit(name) {
   busy = false;
 }
 
+stage("controls");
 // ---- controls
 const hud = new Hud({
   ask,
@@ -358,6 +374,7 @@ poll();
 setInterval(poll, 4000);
 setInterval(secondTick, 1000);
 
+stage("first frame");
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
