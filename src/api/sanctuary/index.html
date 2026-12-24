@@ -70,6 +70,37 @@ window.addEventListener("unhandledrejection", function (e) {
   startErrors.push(String(e.reason && e.reason.message || e.reason));
 });
 var started = Date.now();
+var crawled = false;
+/** Fetches main.js and everything it imports, and reports the first file that cannot be loaded. */
+function crawlModules() {
+  var seen = {}, queue = ["/sanctuary/main.js"], problems = [], count = 0;
+  function next() {
+    var url = queue.shift();
+    if (!url) {
+      startErrors.push(problems.length ? "cannot load " + problems[0]
+        : "all " + count + " files load fine, so the scene itself is failing to build");
+      return;
+    }
+    if (seen[url]) { next(); return; }
+    seen[url] = true;
+    var timer = new AbortController();
+    var cut = setTimeout(function () { timer.abort(); }, 15000);
+    fetch(url, { signal: timer.signal, cache: "no-store" }).then(function (r) {
+      clearTimeout(cut);
+      if (!r.ok) { problems.push(url + " (HTTP " + r.status + ")"); next(); return; }
+      count += 1;
+      return r.text().then(function (text) {
+        var re = /(?:from\s+|import\()\s*["']([^"']+)["']/g, m;
+        while ((m = re.exec(text))) {
+          var target = new URL(m[1], location.origin + url).pathname;
+          if (target.indexOf("/sanctuary/") === 0 && /\.js$/.test(target)) queue.push(target);
+        }
+        next();
+      });
+    }).catch(function () { problems.push(url + " (no answer)"); next(); });
+  }
+  next();
+}
 var watch = setInterval(function () {
   var fail = document.getElementById("fail");
   if (window.__eon) {
@@ -78,6 +109,7 @@ var watch = setInterval(function () {
     return;
   }
   var waited = (Date.now() - started) / 1000;
+  if (waited > 12 && !crawled && !startErrors.length) { crawled = true; crawlModules(); }
   if (startErrors.length || waited > 12) {
     fail.style.display = "flex";
     document.getElementById("failText").textContent = startErrors.length
