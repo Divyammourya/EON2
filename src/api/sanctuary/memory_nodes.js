@@ -39,9 +39,9 @@ export function unit(text, salt) {
  */
 export function nodeHome(id) {
   const angle = unit(id, 1) * Math.PI * 2;
-  const radius = 12.5 + unit(id, 2) * 8;
-  const height = 3 + unit(id, 3) * 16;
-  return new THREE.Vector3(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+  const radius = 24 + unit(id, 2) * 14;
+  const height = 5 + unit(id, 3) * 20;
+  return new THREE.Vector3(Math.cos(angle) * radius * 1.2, height, Math.sin(angle) * radius * 0.9);
 }
 
 function labelTexture(node) {
@@ -126,12 +126,12 @@ export class MemoryNodes {
         map: this.glow, color: colour, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending,
       }));
-      const size = 0.9 + 0.55 * (item.importance || 2);
+      const size = 1.0 + 0.5 * (item.importance || 2);
       sprite.userData.memoryId = id;
       this.group.add(sprite);
       this.nodes.set(id, {
         sprite, data: item, size, home: nodeHome(id), life: 0, leaving: false,
-        phase: unit(id, 4) * Math.PI * 2, speed: 0.25 + unit(id, 5) * 0.35,
+        heat: 0, phase: unit(id, 4) * Math.PI * 2, speed: 0.25 + unit(id, 5) * 0.35,
       });
     }
     this.relink();
@@ -160,9 +160,10 @@ export class MemoryNodes {
         node.home.y + Math.sin(drift * 1.3) * 0.7,
         node.home.z + Math.sin(drift) * 0.9);
       const pulse = 1 + 0.12 * Math.sin(t * 1.6 + node.phase);
-      const picked = this.labelFor === id ? 1.35 : 1;
+      node.heat = Math.max(0, node.heat - dt * 0.35);
+      const picked = (this.labelFor === id ? 1.35 : 1) * (1 + node.heat * 1.2);
       node.sprite.scale.setScalar(node.size * pulse * picked);
-      node.sprite.material.opacity = 0.9 * node.life;
+      node.sprite.material.opacity = Math.min(1, (0.9 + node.heat) * node.life);
       if (node.leaving && node.life <= 0) {
         if (this.labelFor === id) this.closeLabel();
         this.group.remove(node.sprite);
@@ -216,6 +217,12 @@ export class MemoryNodes {
     this.label.renderOrder = 10;
     this.labelFor = id;
     this.group.add(this.label);
+  }
+
+  /** Makes one memory flash, as when EON recalls it. */
+  excite(id) {
+    const node = this.nodes.get(id);
+    if (node) node.heat = 1;
   }
 
   closeLabel() {

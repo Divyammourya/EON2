@@ -161,5 +161,10 @@ export function buildMansion() {
   group.add(box(0.3, 3.7, 0.3, m.white, 6.7, 1.85, MANSION.z1 + 2.9));
 
   group.traverse((o) => { if (o.isMesh && o.material !== m.glass) o.receiveShadow = true; });
-  return { group, floors, roof };
+  /** Shows the storeys up to ``floor`` and the roof only when the house is closed. */
+  const setMode = ({ floor, closed }) => {
+    floors.forEach((f, k) => { f.group.visible = closed || k <= floor; });
+    roof.visible = closed || floor >= FLOORS - 1;
+  };
+  return { group, floors, roof, setMode, fade() {}, downlights: [], cove: [], drops: { material: { opacity: 0 } } };
 }

@@ -258,6 +258,10 @@ export const OBSTACLES = OBSTACLES_BY_FLOOR[0];
 export const STATIONS = {
   home: { at: [3.7, 6.6], look: [3.7, 10] },
   bed: { at: [-8.2, 0.7], look: [-8.2, 2.1] },
+  library: { at: [-12.6, -5.8], look: [-12.6, -4.3] },
+  telescope: { at: [-12.8, 0.7], look: [-15, 0.7] },
+  records: { at: [-9.85, 6.5], look: [-9.85, 10.7] },
+  fireplace: { at: [-8.2, -2.4], look: [-8.2, -4.2] },
   door: { at: [3.7, 9.5], look: [3.7, 11] },
   switches: { at: [1.6, 10.1], look: [1.6, 11] },
   clock: { at: [1.6, 8.6], look: [0.2, 8.6] },

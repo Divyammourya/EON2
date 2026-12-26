@@ -631,3 +631,10 @@ desk, first-floor bedroom, second-floor library and study, third-floor attic. Al
 
 - `/state` now carries `memory_nodes` (newest 30 memories: id, 140-char snippet, kind, importance, time) next to the unchanged `memories` list. Source: `RoomSources.memory_nodes`, wired to `MemoryService.recent` in `src/bootstrap/services.py`.
 - `src/api/sanctuary/memory_nodes.js` draws them as glowing nodes drifting around the house: colour = memory kind (working grey-blue, conversation cyan, long-term gold, knowledge violet), size = importance, faint threads join near neighbours. A memory keeps its place (position hashed from its id); new ones fade in, forgotten ones fade out. Click a node to open its label and have EON read it out. A "Memories" button in the top bar toggles the cloud.
+
+## Sanctuary: white mansion (branch `feature/white-mansion`)
+
+- The Victorian house is replaced by a 30 x 22 m white geometric mansion on a 160 x 130 m property (lawn, hills, driveway, 36 x 10 m reflecting pool). Plan data lives in `layout.js`; `mansion.js` builds the shell, `site.js` the grounds, `stairs.js` the staircase, `entrance.js` the front door, `rooms_living.js` and `rooms_service.js` the ground-floor rooms and the first-floor landing. The Victorian modules (house, walls, roof, bays, circulation, bedroom, library, attic, props, retro*) were removed; they remain on `feature/3d-sanctuary`.
+- Phase 1 is the exterior, the ground floor and a landing on the first floor. The upper floors' interiors and the stress-responsive environment come later.
+- EON's brain (`brain.js`): ten glowing nodes above the house, one per EON module (perception, intent, memory, reasoning, planner, tools, execution, conversation, identity, learning). A request lights the modules its kind needs in sequence with signals along the links; reasoning stays lit while the server answers, then conversation and learning fire. Memories that share words with the request flash and are tied to the memory node. The sequence is chosen from the request kind (`classify`), it is not live module telemetry.
+- `main.js` no longer builds a lift; `Director` routes between floors by the single staircase only.

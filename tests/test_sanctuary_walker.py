@@ -17,17 +17,16 @@ SANCTUARY = Path(__file__).resolve().parents[1] / "src" / "api" / "sanctuary"
 
 SCRIPT = """
 import { Walker } from "%(walker)s";
-import { FLOORS, LIFT, OBSTACLES_BY_FLOOR, STAIRS, STATIONS, WALK_BOUNDS, stationFloor } from "%(layout)s";
+import { FLOORS, OBSTACLES_BY_FLOOR, STAIRS, STATIONS, WALK_BOUNDS, stationFloor } from "%(layout)s";
 
 const walker = new Walker({ bounds: WALK_BOUNDS, floors: OBSTACLES_BY_FLOOR });
 const failures = [];
 const inside = (floor, x, z) =>
   OBSTACLES_BY_FLOOR[floor].some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
 
-// every floor: its stations, the stair landings and the lift's front spot
+// every floor: its stations, the stair landings
 const spots = Array.from({ length: FLOORS }, () => []);
 for (const [name, station] of Object.entries(STATIONS)) spots[stationFloor(name)].push([name, station.at]);
-for (let k = 0; k < FLOORS; k++) spots[k].push(["lift", LIFT.front]);
 STAIRS.flights.forEach((flight, k) => {
   spots[k].push([`flight${k}-entry`, flight.entry]);
   spots[k + 1].push([`flight${k}-exit`, flight.exit]);

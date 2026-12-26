@@ -15,14 +15,14 @@ import { Hud } from "./hud.js";
 import { classify, localReply, weatherLine } from "./intents.js";
 import { Lighting } from "./lighting.js";
 import { MemoryNodes } from "./memory_nodes.js";
-import { ROOM, FLOORS, OBSTACLES_BY_FLOOR, WALK_BOUNDS, STATIONS, floorY } from "./layout.js";
-import { buildAttic } from "./attic.js";
-import { buildBedroom } from "./bedroom.js";
-import { buildCirculation } from "./circulation.js";
-import { buildHouse } from "./house.js";
-import { buildLibrary } from "./library.js";
+import { FLOORS, OBSTACLES_BY_FLOOR, WALK_BOUNDS, STATIONS, floorY } from "./layout.js";
+import { Brain } from "./brain.js";
+import { buildMansion } from "./mansion.js";
+import { buildLivingRooms } from "./rooms_living.js";
+import { buildServiceRooms } from "./rooms_service.js";
+import { buildSite } from "./site.js";
+import { buildStairs } from "./stairs.js";
 import { Outside } from "./outside.js";
-import { buildProps } from "./props.js";
 import { Screens } from "./screens.js";
 import { Walker } from "./walker.js";
 
@@ -35,7 +35,7 @@ const store = { get(key) { try { return localStorage.getItem(key); } catch (e) {
 const DEMO_WEATHER = { place: "Agra", temperature: 24, feels_like: 25, humidity: 48, wind: 9, description: "Clear sky", wet: false, code: 0 };
 const params = new URLSearchParams(location.search);
 const IDLE_SPOTS = ["window", "books", "taj", "krishna", "plant", "tv", "weather", "clock", "home"];
-const UPSTAIRS_SPOTS = ["dresser", "bedtv", "library", "shelves", "fireplace", "telescope", "arcade", "records"];
+const UPSTAIRS_SPOTS = ["landing", "landingsofa"];
 
 // ---- renderer, scene, camera
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -49,45 +49,41 @@ $("stage").appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1500);
 const cameraRig = new CameraRig(camera, renderer.domElement);
 
 stage("sky");
 // ---- the world
-const outside = new Outside(scene);
+const outside = new Outside(scene, { landscape: false });
 stage("house walls and roof");
-const house = buildHouse();
+const house = buildMansion();
+const site = buildSite();
 stage("stairs and lift");
-const circulation = buildCirculation();
 const screens = new Screens();
 stage("living room");
-const livingRoom = buildProps(screens);
-stage("bedroom");
-const bedroom = buildBedroom();
-stage("library");
-const library = buildLibrary();
-stage("attic");
-const attic = buildAttic();
-const rooms = [livingRoom, bedroom, library, attic];
-const props = livingRoom;
+const living = buildLivingRooms(screens);
+stage("service rooms");
+const service = buildServiceRooms(screens);
+const stairs = buildStairs();
+const rooms = [living, service];
+const props = { takeBook: service.takeBook, returnBook: service.returnBook, setSwitch: living.setSwitch };
 stage("EON");
 const eon = new Eon();
 const walker = new Walker({ bounds: WALK_BOUNDS, floors: OBSTACLES_BY_FLOOR });
-const director = new Director(eon, walker, circulation.lift);
+const director = new Director(eon, walker);
 const activities = new Activities(director, eon, props);
 const entrance = buildEntrance();
-rooms.forEach((room, k) => house.floors[k].group.add(room.group));
-for (let k = 0; k < FLOORS; k++) {
-  const stairs = circulation.floorGroup(k);
-  stairs.position.y = 0; // the floor group already sits at the floor's height
-  house.floors[k].group.add(stairs);
-}
-scene.add(house.group, circulation.cabin, entrance.group, eon.rig);
+house.floors[0].interior.add(living.group, service.group, stairs.group);
+if (living.groups && living.groups[1]) house.floors[1].interior.add(living.groups[1]);
+scene.add(site.group, house.group, entrance.group, eon.rig);
 const memoryNodes = new MemoryNodes(scene);
+const brain = new Brain(scene, memoryNodes);
 const hotspots = rooms.flatMap((room) => room.hotspots);
 const switches = { main: true, lamps: true };
 stage("lights");
 const lighting = new Lighting(scene, house, rooms.flatMap((room) => room.lamps));
+Object.assign(lighting.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26 });
+lighting.sun.shadow.camera.updateProjectionMatrix();
 let viewName = "inside";
 let floorChoice = null; // null: follow EON; otherwise a floor number
 let viewFloor = 0;
@@ -203,6 +199,7 @@ async function ask(raw) {
   let settled = false;
   const answer = local ? Promise.resolve({ reply: local }) : serverAnswer(text);
   answer.then(() => { settled = true; });
+  brain.think(kind, text, !local);
   let walk;
   if (kind === "sleep") walk = director.sleep();
   else if (kind === "leave") walk = director.leave();
@@ -220,6 +217,7 @@ async function ask(raw) {
   const [result] = await Promise.all([answer, walk]);
   waiting = null;
   const reply = result.reply;
+  brain.answered();
   if (station === "computer") screens.showAnswer(text, reply);
   hud.say(reply, text);
   if (result.reaction) {
@@ -283,7 +281,7 @@ const hud = new Hud({
   floor: (choice) => { floorChoice = choice; },
   goLive: (code) => { store.set("eon.code", code); poll(); },
   passcode,
-  memories: (on) => memoryNodes.setVisible(on),
+  memories: (on) => { memoryNodes.setVisible(on); brain.setVisible(on); },
 });
 
 const raycaster = new THREE.Raycaster();
@@ -391,27 +389,21 @@ renderer.setAnimationLoop(() => {
   const env = outside.update(dt, hourNow(), currentState().weather);
   const alarm = performance.now() < alarmUntil ? 1 : 0;
   lighting.update(env, alarm, t, switches);
-  const atDoor = director.floor === 0 && walker.x < -5.1 && Math.abs(walker.z - 3.9) < 1.3;
-  entrance.update(dt, director.outside || atDoor, director.outside || walker.x < -9);
+  const atDoor = director.floor === 0 && Math.abs(walker.x - 3.7) < 1.8 && walker.z > 8.6;
+  entrance.update(dt, director.outside || atDoor);
 
   director.update(dt, camera.position);
   eon.setMood(chooseMood());
   eon.update(dt, t, walker);
-  circulation.update(dt);
   memoryNodes.update(dt, t);
+  brain.update(dt);
   for (const room of rooms) room.animate(t);
 
   viewFloor = floorChoice === null ? director.floor : floorChoice;
   if (viewFloor !== lighting.floor) lighting.setFloor(viewFloor);
   cameraRig.setFloor(floorY(viewFloor));
   cameraRig.update(dt, t, eon.rig.position, hud.bubbleOpen);
-  const p = camera.position;
-  house.setMode({
-    floor: viewFloor,
-    closed: viewName === "house",
-    inside: Math.abs(p.x) < 7.6 && Math.abs(p.z) < 5.6,
-    ceilings: camera.aspect >= 1 && Math.abs(p.x) < 7.6 && Math.abs(p.z) < 5.6 && p.y < floorY(viewFloor) + 3.6,
-  });
+  house.setMode({ floor: viewFloor, closed: viewName === "house" || viewName === "outside" });
   house.fade(camera);
   eon.rig.visible = viewName === "house" || director.level <= floorY(viewFloor) + 0.5 || director.outside;
   hud.setFloor(viewFloor, floorChoice === null);
@@ -423,4 +415,4 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-window.__eon = { house, circulation, rooms, ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, setFloor: (k) => { floorChoice = k; }, hud, scene, room: ROOM, stations: STATIONS, weatherLine, memoryNodes, state: () => state };
+window.__eon = { house, brain, rooms, ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, setFloor: (k) => { floorChoice = k; }, hud, scene, stations: STATIONS, weatherLine, memoryNodes, state: () => state };
