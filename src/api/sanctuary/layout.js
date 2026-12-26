@@ -117,6 +117,9 @@ export const STAIRS = {
   hole: [-0.5, 1.2, -2.3, 3.2],
   entry: [0.35, 3.7],       // ground floor, just before the first step
   exit: [0.35, -2.9],       // first floor, just past the last step
+  flights: [{
+    from: 0, to: 1, entry: [0.35, 3.7], exit: [0.35, -2.9], bottom: [0.35, 3.0], top: [0.35, -2.2],
+  }],
 };
 
 /** The main entrance: a recessed white door in the south wall. */
@@ -254,6 +257,7 @@ export const OBSTACLES = OBSTACLES_BY_FLOOR[0];
 /** Where EON stands for each task, and what it looks at there. ``floor`` defaults to 0. */
 export const STATIONS = {
   home: { at: [3.7, 6.6], look: [3.7, 10] },
+  bed: { at: [-8.2, 0.7], look: [-8.2, 2.1] },
   door: { at: [3.7, 9.5], look: [3.7, 11] },
   switches: { at: [1.6, 10.1], look: [1.6, 11] },
   clock: { at: [1.6, 8.6], look: [0.2, 8.6] },

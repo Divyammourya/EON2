@@ -46,8 +46,9 @@ export class Outside {
   /**
    * @param {THREE.Scene} scene The scene to add the world to.
    */
-  constructor(scene) {
+  constructor(scene, { landscape = true } = {}) {
     this.scene = scene;
+    this.landscape = landscape;
     this.group = new THREE.Group();
     scene.add(this.group);
     this.random = seeded(77);
@@ -56,10 +57,20 @@ export class Outside {
     this.snapshot = null;
 
     this.#buildSky();
-    this.#buildGround();
+    if (landscape) this.#buildGround();
+    else this.#stubGround();
     this.#buildClouds();
     this.#buildPrecipitation();
-    scene.fog = new THREE.Fog(0x141f44, 45, 150);
+    this.fogScale = landscape ? 1 : 3;
+    if (!landscape) this.group.scale.setScalar(3);
+    scene.fog = new THREE.Fog(0x141f44, 45 * this.fogScale, 150 * this.fogScale);
+  }
+
+  /** The grounds are drawn by ``buildSite``; keep the colours the weather code tints. */
+  #stubGround() {
+    this.groundMaterial = new THREE.MeshBasicMaterial();
+    this.horizonMaterial = new THREE.MeshBasicMaterial();
+    this.leafMaterial = new THREE.MeshBasicMaterial();
   }
 
   #buildSky() {
@@ -224,8 +235,8 @@ export class Outside {
     this.skyUniforms.top.value.copy(top);
     this.skyUniforms.horizon.value.copy(horizon);
     this.scene.fog.color.copy(horizon);
-    this.scene.fog.near = kind.fog ? 6 : 45;
-    this.scene.fog.far = kind.fog ? 55 : 150;
+    this.scene.fog.near = (kind.fog ? 6 : 45) * this.fogScale;
+    this.scene.fog.far = (kind.fog ? 55 : 150) * this.fogScale;
 
     const light = 0.1 + daylight * 0.9 * (1 - kind.cloud * 0.45);
     this.groundMaterial.color.set(kind.snow ? 0xdfe6ee : 0x50703c);

@@ -1,11 +1,11 @@
 // Sends EON to the stations in the house, one task at a time. A task is a
-// list of small steps: walk across a floor (round the furniture), climb a
-// flight of stairs, call and ride the lift, walk out through the front door,
+// list of small steps: walk across a floor (round the furniture), climb the
+// stairs, walk out through the front door,
 // and finally turn to face the screen. EON stands up first if it was lying
 // down or sitting.
 
 import {
-  BED_TOP, FLOOR_H, LIFT, OUTSIDE_SPOTS, SEATS, STAIRS, STATIONS, floorY, stationFloor,
+  BED_TOP, DOOR, FLOOR_H, OUTSIDE_SPOTS, SEATS, STAIRS, STATIONS, floorY, stationFloor,
 } from "./layout.js";
 
 const wrapAngle = (a) => {
@@ -21,12 +21,10 @@ export class Director {
   /**
    * @param {import("./eon.js").Eon} eon The character.
    * @param {import("./walker.js").Walker} walker Where EON is and how it walks.
-   * @param {{request: Function, ready: Function, y: number}} lift The lift car.
    */
-  constructor(eon, walker, lift) {
+  constructor(eon, walker) {
     this.eon = eon;
     this.walker = walker;
-    this.lift = lift;
     this.pending = null;
     this.station = "home";
     this.standing = false;
@@ -72,7 +70,7 @@ export class Director {
 
   #fromOutside() {
     if (!this.outside) return [];
-    return [{ t: "path", pts: [...OUTSIDE_SPOTS].reverse().slice(1).concat([[-6.3, 3.9]]) }, { t: "mark", outside: false }];
+    return [{ t: "path", pts: [...OUTSIDE_SPOTS].reverse().slice(1).concat([[DOOR.x, 9.3]]) }, { t: "mark", outside: false }];
   }
 
   /** The steps that take EON from its floor to ``target``. */
@@ -86,14 +84,7 @@ export class Director {
         ? [{ t: "walk", at: flight.entry }, { t: "climb", index, dir: 1 }]
         : [{ t: "walk", at: flight.exit }, { t: "climb", index, dir: -1 }];
     }
-    const [fx, fz] = LIFT.front, [ix, iz] = LIFT.inside;
-    return [
-      { t: "walk", at: LIFT.front },
-      { t: "callLift", floor: from },
-      { t: "path", pts: [[ix - 0.6, iz], [ix, iz]] },
-      { t: "ride", floor: target },
-      { t: "path", pts: [[ix - 0.6, iz], [fx, fz]] },
-    ];
+    return [];
   }
 
   /** Walks to the bed and lies down to sleep. Resolves when EON is lying there. */
@@ -185,19 +176,6 @@ export class Director {
       }
       case "climb":
         return this.#climb(step, dt);
-      case "callLift":
-        this.lift.request(step.floor);
-        walker.step(dt);
-        return this.lift.ready(step.floor);
-      case "ride": {
-        this.lift.request(step.floor);
-        this.level = this.lift.y;
-        if (!this.lift.ready(step.floor)) return false;
-        this.floor = step.floor;
-        this.level = floorY(step.floor);
-        walker.useFloor(step.floor);
-        return true;
-      }
       default:
         return true;
     }
@@ -215,7 +193,7 @@ export class Director {
     walker.moving = true;
     walker.phase += dt * 7;
     const base = floorY(step.dir > 0 ? flight.from : flight.to);
-    this.level = base + (step.dir > 0 ? step.p : 1 - step.p) * FLOOR_H;
+    this.level = base + (step.dir > 0 ? step.p : 1 - step.p) * FLOOR_H[flight.from];
     if (step.p < 1) return false;
     const target = step.dir > 0 ? flight.to : flight.from;
     this.floor = target;

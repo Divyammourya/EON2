@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { box, lit } from "./builders.js";
 import {
-  CEILINGS, FLOORS, FLOOR_H, MANSION, OPENINGS, PARTITION, PARTITIONS, SLAB, WALL, floorY,
+  CEILINGS, FLOORS, FLOOR_H, MANSION, OPENINGS, PARTITION, PARTITIONS, SLAB, STAIRS, WALL, floorY,
 } from "./layout.js";
 
 const DOOR_HEIGHT = 2.4;
@@ -67,6 +67,7 @@ function sideHoles(floor, wall) {
 }
 
 function glaze(group, m, wall, o) {
+  if (o.main) return; // the front door is built by entrance.js
   const y = 0;
   const horizontal = wall === "south" || wall === "north";
   const z = wall === "south" ? MANSION.z1 - WALL / 2 : wall === "north" ? MANSION.z0 + WALL / 2 : null;
@@ -113,7 +114,17 @@ export function buildMansion() {
     const height = FLOOR_H[k] - SLAB;
 
     // Floor slab: its top face is the walking surface.
-    level.add(box(LENGTH, SLAB, DEPTH, m.floor, 0, -SLAB / 2, 0));
+    if (k === 0) {
+      level.add(box(LENGTH, SLAB, DEPTH, m.floor, 0, -SLAB / 2, 0));
+    } else {
+      // The stairwell is left open in every upper slab.
+      const [hx0, hx1, hz0, hz1] = STAIRS.hole;
+      level.add(
+        box(hx0 - MANSION.x0, SLAB, DEPTH, m.floor, (MANSION.x0 + hx0) / 2, -SLAB / 2, 0),
+        box(MANSION.x1 - hx1, SLAB, DEPTH, m.floor, (hx1 + MANSION.x1) / 2, -SLAB / 2, 0),
+        box(hx1 - hx0, SLAB, hz0 - MANSION.z0, m.floor, (hx0 + hx1) / 2, -SLAB / 2, (MANSION.z0 + hz0) / 2),
+        box(hx1 - hx0, SLAB, MANSION.z1 - hz1, m.floor, (hx0 + hx1) / 2, -SLAB / 2, (hz1 + MANSION.z1) / 2));
+    }
 
     // Exterior walls.
     cutWall(level, "x", MANSION.z1 - WALL / 2, MANSION.x0, LENGTH, WALL, height, sideHoles(k, "south"), m.white);

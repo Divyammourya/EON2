@@ -5,10 +5,10 @@
 import * as THREE from "three";
 
 const VIEWS = {
-  inside: { look: new THREE.Vector3(0, 1.5, -1.8), yaw: 0, pitch: 0.08, r: 6.8 },
-  outside: { look: new THREE.Vector3(0, 1.2, 0), yaw: 0.55, pitch: 0.55, r: 21 },
-  desk: { look: new THREE.Vector3(1.6, 1.3, -3.6), yaw: 0.3, pitch: 0.1, r: 3.6 },
-  house: { look: new THREE.Vector3(0, 7.5, 0), yaw: -1.0, pitch: 0.22, r: 40, fixed: true },
+  inside: { look: new THREE.Vector3(-3, 1.2, -1), yaw: 0.2, pitch: 0.75, r: 17 },
+  outside: { look: new THREE.Vector3(0, 3, 6), yaw: 0.45, pitch: 0.3, r: 58 },
+  desk: { look: new THREE.Vector3(-10.5, 1.1, -9), yaw: 0.3, pitch: 0.2, r: 5 },
+  house: { look: new THREE.Vector3(0, 6, 0), yaw: -0.5, pitch: 0.28, r: 75, fixed: true },
 };
 
 export class CameraRig {
@@ -18,8 +18,8 @@ export class CameraRig {
    */
   constructor(camera, element) {
     this.camera = camera;
-    this.current = { look: VIEWS.inside.look.clone(), yaw: 0, pitch: 0.08, r: 6.8 };
-    this.target = { look: VIEWS.inside.look.clone(), yaw: 0, pitch: 0.08, r: 6.8 };
+    this.current = { look: VIEWS.inside.look.clone(), yaw: 0.2, pitch: 0.75, r: 17 };
+    this.target = { look: VIEWS.inside.look.clone(), yaw: 0.2, pitch: 0.75, r: 17 };
     this.following = false;
     this.baseY = 0;
     this.viewName = "inside";
@@ -99,7 +99,7 @@ export class CameraRig {
   }
 
   #zoom(factor) {
-    this.target.r = Math.max(2.5, Math.min(60, this.target.r * factor));
+    this.target.r = Math.max(2.5, Math.min(160, this.target.r * factor));
     this.idle = 0;
   }
 
