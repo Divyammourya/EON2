@@ -38,6 +38,8 @@ class ActionRouter:
             IntentType.MESSAGE_SEND: ActionType.MESSAGE_SEND,
             IntentType.WEATHER: ActionType.WEATHER,
             IntentType.MUSIC: ActionType.MUSIC,
+            IntentType.FILE_READ: ActionType.READ_FILE,
+            IntentType.FOLDER_LIST: ActionType.LIST_FOLDER,
         }
 
         action_type = mapping.get(intent.type, ActionType.UNKNOWN)

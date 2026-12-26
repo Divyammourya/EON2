@@ -50,6 +50,10 @@ DEFAULT_AUTO_ACTION_TYPES: frozenset[ActionType] = frozenset(
         # safety gain. Leaving it out is why "do I need an umbrella
         # today" asked for confirmation instead of answering.
         ActionType.WEATHER,
+        # Reading a file or listing a folder only reports what is
+        # there, inside the folders FileTool is allowed to see.
+        ActionType.READ_FILE,
+        ActionType.LIST_FOLDER,
     }
 )
 

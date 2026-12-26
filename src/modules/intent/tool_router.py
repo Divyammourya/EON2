@@ -78,6 +78,8 @@ TOOL_DESCRIPTIONS: dict[IntentType, str] = {
     IntentType.CLIPBOARD_WRITE: "copy something to the clipboard",
     IntentType.ORGANIZE_FILES: "tidy up or organise files",
     IntentType.TYPE_TEXT: "type some text into the current window",
+    IntentType.FILE_READ: "read or show the contents of a file",
+    IntentType.FOLDER_LIST: "list or show what is inside a folder",
 }
 
 #: What the model says when none of them fit.

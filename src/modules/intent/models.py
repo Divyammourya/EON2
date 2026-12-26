@@ -30,6 +30,8 @@ class IntentType(str, Enum):
     MESSAGE_SEND = "message_send"
     WEATHER = "weather"
     MUSIC = "music"
+    FILE_READ = "file_read"
+    FOLDER_LIST = "folder_list"
     UNKNOWN = "unknown"
 
 

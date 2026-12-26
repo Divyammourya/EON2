@@ -514,9 +514,49 @@ class IntentClassifier:
 
         return message
 
+    #: "read notes.txt", "read the file ~/todo", "show the contents of X".
+    _FILE_READ_PATTERN = re.compile(
+        r"^(?:please\s+)?(?:read(?:\s+me)?|show\s+(?:me\s+)?the\s+contents\s+of|what(?:'s| is)\s+in\s+the\s+file)"
+        r"\s+(?:the\s+)?(?:file\s+)?(?P<path>(?:[a-z]:[\\/]|~|/|\.{1,2}/)\S.*|\S+\.[a-z0-9]{1,6})\s*$",
+        re.IGNORECASE,
+    )
+
+    #: "list the files in downloads", "show me the contents of ~/Music".
+    _FOLDER_LIST_PATTERN = re.compile(
+        r"^(?:please\s+)?(?:list|show)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:files|contents|items)\s+(?:in|of)"
+        r"\s+(?:my\s+|the\s+)?(?P<path>.+?)(?:\s+(?:folder|directory))?\s*[?.]?$",
+        re.IGNORECASE,
+    )
+
+    #: "what's in my documents folder" -- only when it names a folder, so
+    #: "what's in the news" stays a question for the chat path.
+    _WHATS_IN_FOLDER_PATTERN = re.compile(
+        r"^(?:please\s+)?what(?:'s| is)\s+in\s+(?:my\s+|the\s+)?(?P<path>"
+        r"(?:.+?)\s+(?:folder|directory)"
+        r"|downloads|desktop|documents|pictures|music|videos"
+        r"|(?:[a-z]:[\\/]|~|/)\S*)\s*[?.]?$",
+        re.IGNORECASE,
+    )
+
     def classify(self, text: str) -> Intent:
 
         message = text.lower().strip()
+
+        # Reading a file or listing a folder. The path is taken from the
+        # original text because file names are case-sensitive on some systems.
+        file_match = self._FILE_READ_PATTERN.search(text.strip())
+
+        if file_match:
+            return Intent(IntentType.FILE_READ, target=file_match.group("path").strip())
+
+        folder_match = (
+            self._FOLDER_LIST_PATTERN.search(text.strip())
+            or self._WHATS_IN_FOLDER_PATTERN.search(text.strip())
+        )
+
+        if folder_match:
+            path = re.sub(r"\s+(?:folder|directory)$", "", folder_match.group("path").strip(), flags=re.IGNORECASE)
+            return Intent(IntentType.FOLDER_LIST, target=path)
 
         # URL — checked first since it's the most specific signal.
         url_match = _URL_PATTERN.search(message)

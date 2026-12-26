@@ -72,6 +72,7 @@ from src.modules.tools.utility.system_stats import SystemStats
 from src.modules.actions.activity_log import ActivityLog
 from src.api.room_state import CachedWeather, RoomSources, RoomState
 from src.modules.tools.registry import ToolRegistry
+from src.modules.tools.system.file import FileTool
 from src.modules.tools.utility.lists import DEFAULT_LISTS_PATH, ListStore
 from src.modules.tools.utility.skills import LocalSkills
 from src.modules.tools.utility.body_feed import BodyFeed
@@ -327,6 +328,10 @@ def register_services(
 
     tools.register(
         TypeTextTool()
+    )
+
+    tools.register(
+        FileTool()
     )
 
     tools.register(

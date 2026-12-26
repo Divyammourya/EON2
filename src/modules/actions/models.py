@@ -35,6 +35,8 @@ class ActionType(str, Enum):
     MESSAGE_SEND = "message_send"
     WEATHER = "weather"
     MUSIC = "music"
+    READ_FILE = "read_file"
+    LIST_FOLDER = "list_folder"
     UNKNOWN = "unknown"
 
 

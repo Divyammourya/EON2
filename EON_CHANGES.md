@@ -639,3 +639,8 @@ desk, first-floor bedroom, second-floor library and study, third-floor attic. Al
 - `brain/exceptions.py`: `BrainError` hierarchy (decision, context, verification, compaction). Defined and tested; the brain still degrades quietly and does not raise them yet.
 - `system/system_module.py`: `snapshot()` of the host and a real `health_check()` (disk space).
 - Every module README that was empty now describes the module, its files and how to extend it. `LICENSE` is still empty because the licence has not been chosen.
+
+## File and Folder tool
+
+- `tools/system/file.py`: `FileTool` reads text files, lists folders and describes paths (`read:`, `list:`, `info:`), read-only and confined to the user's home folder (or the roots given); symlink and `..` escapes are refused, binary files are not read, output is capped.
+- New `IntentType.FILE_READ` / `FOLDER_LIST` and `ActionType.READ_FILE` / `LIST_FOLDER`, with classifier patterns, router mapping, executor branch and automatic permission (they only report). Registered in `bootstrap/services.py`.

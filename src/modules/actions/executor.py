@@ -41,6 +41,8 @@ _AUTOMATED_ACTION_TYPES = {
     ActionType.EMAIL_SEND,
     ActionType.MESSAGE_SEND,
     ActionType.MUSIC,
+    ActionType.READ_FILE,
+    ActionType.LIST_FOLDER,
 }
 
 _SEARCH_URL_TEMPLATE = "https://www.google.com/search?q={query}"
@@ -232,6 +234,12 @@ class ActionExecutor:
         # and typing/pasting text. All share the same dispatch shape,
         # so they're routed through one small helper instead of
         # repeating the tools-None/tool-missing checks per action type.
+        if action.type == ActionType.READ_FILE:
+            return self._run_tool("file", f"read: {action.target}", "File tool is not available.")
+
+        if action.type == ActionType.LIST_FOLDER:
+            return self._run_tool("file", f"list: {action.target}", "File tool is not available.")
+
         if action.type == ActionType.CLIPBOARD_READ:
             return self._run_tool("clipboard", "", "Clipboard tool is not available.")
 
