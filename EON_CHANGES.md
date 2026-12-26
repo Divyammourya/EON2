@@ -631,3 +631,11 @@ desk, first-floor bedroom, second-floor library and study, third-floor attic. Al
 
 - `/state` now carries `memory_nodes` (newest 30 memories: id, 140-char snippet, kind, importance, time) next to the unchanged `memories` list. Source: `RoomSources.memory_nodes`, wired to `MemoryService.recent` in `src/bootstrap/services.py`.
 - `src/api/sanctuary/memory_nodes.js` draws them as glowing nodes drifting around the house: colour = memory kind (working grey-blue, conversation cyan, long-term gold, knowledge violet), size = importance, faint threads join near neighbours. A memory keeps its place (position hashed from its id); new ones fade in, forgotten ones fade out. Click a node to open its label and have EON read it out. A "Memories" button in the top bar toggles the cloud.
+
+## Filling the empty files
+
+- `workspace/session.py`: `WorkspaceSessionStore` saves, loads, deletes and lists `WorkspaceSession`s as atomic JSON files (new `WorkspaceSessionError` in `workspace/exceptions.py`).
+- `tools/exceptions.py`: `ToolError` hierarchy; `ToolRegistry` gains `require()` and `register(..., replace=False)` and keeps its old behaviour by default.
+- `brain/exceptions.py`: `BrainError` hierarchy (decision, context, verification, compaction). Defined and tested; the brain still degrades quietly and does not raise them yet.
+- `system/system_module.py`: `snapshot()` of the host and a real `health_check()` (disk space).
+- Every module README that was empty now describes the module, its files and how to extend it. `LICENSE` is still empty because the licence has not been chosen.

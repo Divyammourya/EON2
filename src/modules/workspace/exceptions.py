@@ -13,3 +13,7 @@ class NoWorkspaceCanHandleIntentError(Exception):
     """
     Raised when no registered workspace can handle a given intent.
     """
+
+
+class WorkspaceSessionError(Exception):
+    """Raised when a workspace session cannot be saved, loaded or deleted."""
