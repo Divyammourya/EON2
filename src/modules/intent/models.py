@@ -32,6 +32,9 @@ class IntentType(str, Enum):
     MUSIC = "music"
     FILE_READ = "file_read"
     FOLDER_LIST = "folder_list"
+    FILE_WRITE = "file_write"
+    FILE_COPY = "file_copy"
+    FILE_MOVE = "file_move"
     UNKNOWN = "unknown"
 
 

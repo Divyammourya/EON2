@@ -40,6 +40,9 @@ _NEGATIVE_WORDS = (
 _ACTION_DESCRIPTIONS: dict[ActionType, str] = {
     ActionType.RUN_COMMAND: "run the command: {target}",
     ActionType.ORGANIZE_FILES: "organize files: {target}",
+    ActionType.WRITE_FILE: "create a new file: {target}",
+    ActionType.COPY_FILE: "copy a file: {target}",
+    ActionType.MOVE_FILE: "move a file: {target}",
     ActionType.CLIPBOARD_WRITE: "overwrite the clipboard with: {target}",
     ActionType.TYPE_TEXT: "type this into the focused app: {target}",
     ActionType.WINDOW_CONTROL: "change a window's state: {target}",

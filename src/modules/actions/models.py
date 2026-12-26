@@ -37,6 +37,9 @@ class ActionType(str, Enum):
     MUSIC = "music"
     READ_FILE = "read_file"
     LIST_FOLDER = "list_folder"
+    WRITE_FILE = "write_file"
+    COPY_FILE = "copy_file"
+    MOVE_FILE = "move_file"
     UNKNOWN = "unknown"
 
 

@@ -43,6 +43,9 @@ _AUTOMATED_ACTION_TYPES = {
     ActionType.MUSIC,
     ActionType.READ_FILE,
     ActionType.LIST_FOLDER,
+    ActionType.WRITE_FILE,
+    ActionType.COPY_FILE,
+    ActionType.MOVE_FILE,
 }
 
 _SEARCH_URL_TEMPLATE = "https://www.google.com/search?q={query}"
@@ -236,6 +239,14 @@ class ActionExecutor:
         # repeating the tools-None/tool-missing checks per action type.
         if action.type == ActionType.READ_FILE:
             return self._run_tool("file", f"read: {action.target}", "File tool is not available.")
+
+        for kind, verb in (
+            (ActionType.WRITE_FILE, "write"),
+            (ActionType.COPY_FILE, "copy"),
+            (ActionType.MOVE_FILE, "move"),
+        ):
+            if action.type == kind:
+                return self._run_tool("file_write", f"{verb}: {action.target}", "File write tool is not available.")
 
         if action.type == ActionType.LIST_FOLDER:
             return self._run_tool("file", f"list: {action.target}", "File tool is not available.")

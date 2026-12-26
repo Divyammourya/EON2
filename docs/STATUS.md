@@ -232,7 +232,7 @@ Growing
 
 Parts of the lists below predate recent work. The code already has: Browser, Terminal and VS Code tools (`tools/system`); window, clipboard, volume, brightness, screenshot, typing and UI-element control (`automation/`); a vision module; a permissions module; voice with wake word, barge-in and Piper; and in the coding workspace a symbol extractor and indexer, a patch engine with rollback, a code-edit engine with diffs, a planner and a command runner.
 
-Added since: a read-only File/Folder tool (`tools/system/file.py`), reachable by phrases like "read notes.txt" or "what's in my downloads folder".
+Added since: a read-only File/Folder tool (`tools/system/file.py`) and a confirm-first File Write tool (`tools/system/file_write.py`: create, append, mkdir, copy, move; never overwrites or deletes).
 
 Still missing (checked by searching the code): OCR, checkpoints, a debugger and test runner for the coding workspace, episodic memory, a knowledge graph, dynamic tool loading and a tool marketplace.
 

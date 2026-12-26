@@ -538,9 +538,39 @@ class IntentClassifier:
         re.IGNORECASE,
     )
 
+    #: "create a file called x.txt with hello", "write hello to x.txt".
+    _FILE_CREATE_PATTERN = re.compile(
+        r"^(?:please\s+)?(?:create|make)\s+(?:a\s+)?(?:new\s+)?file\s+(?:named\s+|called\s+)?(?P<path>\S+)"
+        r"(?:\s+(?:with|containing)\s+(?:the\s+)?(?:text\s+|content\s+|contents\s+)?(?P<text>.+))?\s*$",
+        re.IGNORECASE,
+    )
+    _FILE_WRITE_PATTERN = re.compile(
+        r"^(?:please\s+)?write\s+(?P<text>.+?)\s+(?:to|into|in)\s+(?:the\s+)?(?:file\s+)?(?P<path>\S+\.[a-z0-9]{1,6})\s*$",
+        re.IGNORECASE,
+    )
+    #: "copy a.txt to backup/a.txt", "move ~/a.txt to downloads" (not "copy x to clipboard").
+    _FILE_TRANSFER_PATTERN = re.compile(
+        r"^(?:please\s+)?(?P<verb>copy|move)\s+(?:the\s+)?(?:file\s+)?(?P<src>(?:[a-z]:[\\/]|~|/)\S*|\S+\.[a-z0-9]{1,6})"
+        r"\s+(?:to|into)\s+(?:my\s+|the\s+)?(?P<dst>\S+?)(?:\s+folder)?\s*$",
+        re.IGNORECASE,
+    )
+
     def classify(self, text: str) -> Intent:
 
         message = text.lower().strip()
+
+        # Creating, copying and moving files (these ask for confirmation).
+        create = self._FILE_CREATE_PATTERN.search(text.strip()) or self._FILE_WRITE_PATTERN.search(text.strip())
+
+        if create:
+            body = (create.groupdict().get("text") or "").strip()
+            return Intent(IntentType.FILE_WRITE, target=f"{create.group('path')} | {body}")
+
+        transfer = self._FILE_TRANSFER_PATTERN.search(text.strip())
+
+        if transfer and "clipboard" not in transfer.group("dst").lower():
+            kind = IntentType.FILE_COPY if transfer.group("verb").lower() == "copy" else IntentType.FILE_MOVE
+            return Intent(kind, target=f"{transfer.group('src')} | {transfer.group('dst')}")
 
         # Reading a file or listing a folder. The path is taken from the
         # original text because file names are case-sensitive on some systems.

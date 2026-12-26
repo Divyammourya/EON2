@@ -40,6 +40,9 @@ class ActionRouter:
             IntentType.MUSIC: ActionType.MUSIC,
             IntentType.FILE_READ: ActionType.READ_FILE,
             IntentType.FOLDER_LIST: ActionType.LIST_FOLDER,
+            IntentType.FILE_WRITE: ActionType.WRITE_FILE,
+            IntentType.FILE_COPY: ActionType.COPY_FILE,
+            IntentType.FILE_MOVE: ActionType.MOVE_FILE,
         }
 
         action_type = mapping.get(intent.type, ActionType.UNKNOWN)

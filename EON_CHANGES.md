@@ -644,3 +644,8 @@ desk, first-floor bedroom, second-floor library and study, third-floor attic. Al
 
 - `tools/system/file.py`: `FileTool` reads text files, lists folders and describes paths (`read:`, `list:`, `info:`), read-only and confined to the user's home folder (or the roots given); symlink and `..` escapes are refused, binary files are not read, output is capped.
 - New `IntentType.FILE_READ` / `FOLDER_LIST` and `ActionType.READ_FILE` / `LIST_FOLDER`, with classifier patterns, router mapping, executor branch and automatic permission (they only report). Registered in `bootstrap/services.py`.
+
+## File write, copy and move tool
+
+- `tools/system/file_write.py`: `FileWriteTool` (`write`, `append`, `mkdir`, `copy`, `move`) sharing `FileTool`'s allowed folders. It never overwrites and never deletes; a clash leaves everything as it was.
+- New intents/actions `FILE_WRITE`/`FILE_COPY`/`FILE_MOVE` -> `WRITE_FILE`/`COPY_FILE`/`MOVE_FILE`, deliberately not in the automatic permission list, so EON asks before acting. "copy X to clipboard" is untouched.

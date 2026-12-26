@@ -80,6 +80,9 @@ TOOL_DESCRIPTIONS: dict[IntentType, str] = {
     IntentType.TYPE_TEXT: "type some text into the current window",
     IntentType.FILE_READ: "read or show the contents of a file",
     IntentType.FOLDER_LIST: "list or show what is inside a folder",
+    IntentType.FILE_WRITE: "create a new file with some text in it",
+    IntentType.FILE_COPY: "copy a file to another place",
+    IntentType.FILE_MOVE: "move a file to another place",
 }
 
 #: What the model says when none of them fit.
