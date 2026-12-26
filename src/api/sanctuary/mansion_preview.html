@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Mansion preview</title>
+<style>html,body{margin:0;background:#000}canvas{width:100vw;height:100vh;display:block}</style>
+<script type="importmap">{"imports":{"three":"/sanctuary/vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { buildMansion } from "/sanctuary/mansion.js";
+import { buildSite } from "/sanctuary/site.js";
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true }); document.body.appendChild(renderer.domElement);
+renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc7ea); scene.fog = new THREE.Fog(0x9fc7ea, 90, 320);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 1.1));
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(-30, 50, 40); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 140 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
+const mansion = buildMansion(); const site = buildSite(); scene.add(site.group, mansion.group);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 600);
+const [x, y, z, tx, ty, tz] = (q.get("cam") || "30,14,52,0,5,0").split(",").map(Number);
+camera.position.set(x, y, z); camera.lookAt(tx, ty, tz);
+renderer.render(scene, camera); window.__done = true;
+</script>
