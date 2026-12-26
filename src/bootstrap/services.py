@@ -745,6 +745,7 @@ def register_services(
             battery=read_battery,
             system=system_stats.read,
             memories=lambda limit: [m.content for m in memory_service.recent(limit)],
+            memory_nodes=memory_service.recent,
             activity=activity_log.recent,
             music=lambda: music_tool.last_played,
         )

@@ -53,6 +53,11 @@ export class Hud {
       event.target.textContent = this.sound ? "Sound on" : "Sound off";
       if (!this.sound) this.voice.stop();
     };
+    $("memories").onclick = (event) => {
+      const on = !event.target.classList.contains("on");
+      event.target.classList.toggle("on", on);
+      handlers.memories(on);
+    };
     $("bubble").onclick = () => this.showCard();
     $("cardClose").onclick = () => this.closeCard();
     $("card").onclick = (event) => {

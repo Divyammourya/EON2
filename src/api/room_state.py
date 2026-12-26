@@ -30,6 +30,8 @@ logger = logging.getLogger("EON.Room")
 #: to show at a glance; the rest appear when a screen is opened.
 REMINDER_LIMIT = 8
 MEMORY_LIMIT = 8
+MEMORY_NODE_LIMIT = 30
+MEMORY_NODE_TEXT = 140
 ACTIVITY_LIMIT = 10
 LIST_ITEM_LIMIT = 12
 
@@ -113,6 +115,8 @@ class RoomSources:
         battery: ``(percent, charging)``, or ``None`` without a battery.
         system: ``{"cpu": percent, "ram": percent}``.
         memories: Called with a limit; the newest things EON remembers.
+        memory_nodes: Called with a limit; the newest memories with their
+            kind, importance and time, for the Sanctuary's floating nodes.
         activity: Called with a limit; the latest actions, oldest first.
         music: The last song started, as ``(title, started_at)``.
         coding: Whether coding mode is on.
@@ -125,6 +129,7 @@ class RoomSources:
     battery: Callable[[], tuple[int, bool] | None] | None = None
     system: Callable[[], dict[str, int | None]] | None = None
     memories: Callable[[int], list[str]] | None = None
+    memory_nodes: Callable[[int], list[Any]] | None = None
     activity: Callable[[int], list[Any]] | None = None
     music: Callable[[], tuple[str, datetime] | None] | None = None
     coding: Callable[[], bool] | None = None
@@ -183,6 +188,7 @@ class RoomState:
             "battery": self._safe(self._battery),
             "system": self._safe(lambda: sources.system() if sources.system else None),
             "memories": self._safe(lambda: self._memories(), []),
+            "memory_nodes": self._safe(self._memory_nodes, []),
             "activity": self._safe(self._activity, []),
             "music": self._safe(self._music),
             "coding": bool(self._safe(lambda: sources.coding() if sources.coding else False, False)),
@@ -253,6 +259,21 @@ class RoomState:
             return []
 
         return [str(text) for text in self._sources.memories(MEMORY_LIMIT)]
+
+    def _memory_nodes(self) -> list[dict]:
+        if self._sources.memory_nodes is None:
+            return []
+
+        return [
+            {
+                "id": str(entry.id),
+                "text": " ".join(str(entry.content).split())[:MEMORY_NODE_TEXT],
+                "kind": entry.memory_type.value,
+                "importance": entry.importance.value,
+                "when": entry.created_at.isoformat(timespec="seconds"),
+            }
+            for entry in self._sources.memory_nodes(MEMORY_NODE_LIMIT)
+        ]
 
     def _activity(self) -> list[dict]:
         if self._sources.activity is None:

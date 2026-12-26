@@ -14,6 +14,7 @@ import { Eon } from "./eon.js";
 import { Hud } from "./hud.js";
 import { classify, localReply, weatherLine } from "./intents.js";
 import { Lighting } from "./lighting.js";
+import { MemoryNodes } from "./memory_nodes.js";
 import { ROOM, FLOORS, OBSTACLES_BY_FLOOR, WALK_BOUNDS, STATIONS, floorY } from "./layout.js";
 import { buildAttic } from "./attic.js";
 import { buildBedroom } from "./bedroom.js";
@@ -82,6 +83,7 @@ for (let k = 0; k < FLOORS; k++) {
   house.floors[k].group.add(stairs);
 }
 scene.add(house.group, circulation.cabin, entrance.group, eon.rig);
+const memoryNodes = new MemoryNodes(scene);
 const hotspots = rooms.flatMap((room) => room.hotspots);
 const switches = { main: true, lamps: true };
 stage("lights");
@@ -126,6 +128,7 @@ async function poll() {
       if (state.now) clockOffset = new Date(state.now).getTime() - Date.now();
       hud.setNote("");
       screens.setState(state);
+      memoryNodes.setMemories(state.memory_nodes);
       checkAlarms();
       return;
     }
@@ -280,6 +283,7 @@ const hud = new Hud({
   floor: (choice) => { floorChoice = choice; },
   goLive: (code) => { store.set("eon.code", code); poll(); },
   passcode,
+  memories: (on) => memoryNodes.setVisible(on),
 });
 
 const raycaster = new THREE.Raycaster();
@@ -289,6 +293,12 @@ renderer.domElement.addEventListener("pointerup", (event) => {
   raycaster.setFromCamera(new THREE.Vector2(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
     -((event.clientY - rect.top) / rect.height) * 2 + 1), camera);
+  const remembered = memoryNodes.pick(raycaster);
+  if (remembered) {
+    hud.say(`I remember this, sir: ${remembered.text}`);
+    return;
+  }
+  memoryNodes.closeLabel();
   const hit = raycaster.intersectObjects(hotspots.filter((h) => h.userData.floor <= viewFloor), false)[0];
   if (hit) visit(hit.object.userData.station);
 });
@@ -388,6 +398,7 @@ renderer.setAnimationLoop(() => {
   eon.setMood(chooseMood());
   eon.update(dt, t, walker);
   circulation.update(dt);
+  memoryNodes.update(dt, t);
   for (const room of rooms) room.animate(t);
 
   viewFloor = floorChoice === null ? director.floor : floorChoice;
@@ -412,4 +423,4 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-window.__eon = { house, circulation, rooms, ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, setFloor: (k) => { floorChoice = k; }, hud, scene, room: ROOM, stations: STATIONS, weatherLine, state: () => state };
+window.__eon = { house, circulation, rooms, ask, visit, director, activities, switches, props, eon, walker, screens, camera: cameraRig, setFloor: (k) => { floorChoice = k; }, hud, scene, room: ROOM, stations: STATIONS, weatherLine, memoryNodes, state: () => state };

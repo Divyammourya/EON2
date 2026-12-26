@@ -16,7 +16,7 @@ from src.api import server as phone
 from src.api.room_state import CachedWeather, RoomSources, RoomState
 from src.modules.actions.activity_summary import summarise
 from src.modules.memory.config import MemoryConfig
-from src.modules.memory.models import MemoryEntry, MemoryType
+from src.modules.memory.models import MemoryEntry, MemoryImportance, MemoryType
 from src.modules.memory.stores.sqlite import SQLiteMemoryStore
 from src.modules.tools.media.music import MusicTool
 from src.modules.tools.utility.lists import ListStore
@@ -280,6 +280,23 @@ def test_memory_shelf_lists_what_was_learned_newest_first(tmp_path):
 
     assert [m.content for m in store.recent(5)] == ["newest fact", "oldest fact"]
     assert len(store.recent(1)) == 1
+
+
+def test_memory_nodes_carry_kind_importance_and_a_short_snippet():
+    entry = MemoryEntry(content="Divya   likes\n tea " + "x" * 300, memory_type=MemoryType.KNOWLEDGE,
+                        importance=MemoryImportance.HIGH)
+
+    nodes = _state(memory_nodes=lambda limit: [entry])["memory_nodes"]
+
+    assert len(nodes) == 1
+    assert nodes[0]["id"] == str(entry.id)
+    assert nodes[0]["kind"] == MemoryType.KNOWLEDGE.value
+    assert nodes[0]["importance"] == 3
+    assert nodes[0]["text"].startswith("Divya likes tea") and len(nodes[0]["text"]) <= 140
+
+
+def test_no_memory_source_means_no_nodes():
+    assert _state()["memory_nodes"] == []
 
 
 # ---- the server ------------------------------------------------------------

@@ -626,3 +626,8 @@ desk, first-floor bedroom, second-floor library and study, third-floor attic. Al
   attic/telescope/arcade, records, fireplace, downstairs; more seats to read or sit on.
 - `shell.js` was removed. `tests/test_sanctuary_walker.py` now checks every spot on every floor,
   including stair landings and the lift's front spot.
+
+## Sanctuary: floating memory nodes
+
+- `/state` now carries `memory_nodes` (newest 30 memories: id, 140-char snippet, kind, importance, time) next to the unchanged `memories` list. Source: `RoomSources.memory_nodes`, wired to `MemoryService.recent` in `src/bootstrap/services.py`.
+- `src/api/sanctuary/memory_nodes.js` draws them as glowing nodes drifting around the house: colour = memory kind (working grey-blue, conversation cyan, long-term gold, knowledge violet), size = importance, faint threads join near neighbours. A memory keeps its place (position hashed from its id); new ones fade in, forgotten ones fade out. Click a node to open its label and have EON read it out. A "Memories" button in the top bar toggles the cloud.
